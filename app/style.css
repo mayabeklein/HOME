@@ -219,3 +219,12 @@ input, select, textarea { font-size:16px !important; }   /* below 16px iOS zooms
 .aform { margin-bottom:8px; }
 .aform input:not([dir=auto]) { direction:ltr; text-align:end; }
 .rowbtns.flat { margin-top:0; padding-top:0; border-top:0; }
+
+/* joining an iPhone: QR code and steps */
+#fphone { margin-top:10px; margin-inline-start:8px; }
+.phoneqr { margin-top:14px; padding:16px; border:1px solid var(--hair); border-radius:5px; background:rgba(196,162,101,.06); }
+.phoneqr svg { display:block; width:min(300px, 100%); margin:0 auto 14px; border-radius:4px; }
+.phoneqr ol { margin:0 0 12px; padding-inline-start:22px; font-size:14.5px; line-height:1.75; }
+.phoneqr li { margin-bottom:6px; }
+.phoneqr li::marker { color:var(--brass-hi); font-family:var(--latin); }
+.prow.watch { padding:10px 0; }

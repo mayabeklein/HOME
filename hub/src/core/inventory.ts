@@ -10,16 +10,19 @@ export type Asset = {
   id: string; name: string; category: string; location: string;
   vendor: string; model: string; serial: string; ip: string; mac: string; adminUrl: string;
   notes: string; device: string;      // device = id of the live-monitored device in home.json, when there is one
+  watch?: boolean;                    // an item added from the screen that the hub also checks is answering
   updated: number;
 };
 export const CATEGORIES = ['רשת', 'בית חכם', 'מדיה', 'מחשוב', 'אחר'];
 const FIELDS = ['name', 'category', 'location', 'vendor', 'model', 'serial', 'ip', 'mac', 'adminUrl', 'notes'] as const;
 const clean = (v: unknown, max = 200) => String(v ?? '').trim().slice(0, max);
+const IP = /^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)$/;
 
 export class Inventory {
   items: Asset[] = [];
   private file: string;
   private secretsPath: string;
+  private restart = false;
 
   constructor(dataDir: string, secretsPath: string, seed: { id: string; name: string; ip: string; group: string }[]) {
     this.file = join(dataDir, 'inventory.json');
@@ -54,10 +57,19 @@ export class Inventory {
       a = { id: 'a' + randomBytes(4).toString('hex'), name: '', category: 'אחר', location: '', vendor: '', model: '', serial: '', ip: '', mac: '', adminUrl: '', notes: '', device: '', updated: 0 };
       this.items.push(a);
     }
+    const key = () => JSON.stringify([a!.name, a!.ip, !!a!.watch, a!.adminUrl]);
+    const before = key(), wasWatched = !!a.watch;
     for (const f of FIELDS) if (b[f] !== undefined) a[f] = clean(b[f], f === 'notes' ? 2000 : 200);
+    if (b.watch !== undefined && !a.device) a.watch = b.watch === true || b.watch === 'true';
     if (!a.name) throw new Error('חסר שם');
     if (!CATEGORIES.includes(a.category)) a.category = 'אחר';
     if (a.adminUrl && !/^https?:\/\//i.test(a.adminUrl)) a.adminUrl = 'http://' + a.adminUrl;
+    const live = !!a.device || !!a.watch;
+    if (live && !IP.test(a.ip)) {
+      if (!a.updated) this.items = this.items.filter(x => x !== a); else this.items = JSON.parse(readFileSync(this.file, 'utf8')).items;   // nothing half-saved stays in memory
+      throw new Error('למעקב חי צריך כתובת IP תקינה');
+    }
+    if ((live || wasWatched) && before !== key()) this.restart = true;
     a.updated = Date.now();
     this.save();
     return a;
@@ -66,10 +78,28 @@ export class Inventory {
     const a = this.items.find(x => x.id === id);
     if (!a) throw new Error('פריט לא קיים');
     if (a.device) throw new Error('המכשיר הזה מנוטר על ידי המערכת ואי אפשר למחוק אותו מכאן');
+    if (a.watch) this.restart = true;
     this.items = this.items.filter(x => x.id !== id);
     this.save();
     this.setAccess(id, '');
   }
+
+  // The register is the official record: the name and address written here are what the hub monitors with,
+  // and items marked "watch" are monitored too. Called once at start, on the list read from home.json.
+  overlay<D extends { id: string; name: string; type: string; ip: string; port: number; group: string }>(devices: D[]): void {
+    const group: Record<string, string> = { 'רשת': 'net', 'בית חכם': 'smart', 'מדיה': 'media' };
+    for (const d of devices) {
+      const a = this.items.find(x => x.device === d.id);
+      if (a) { d.name = a.name || d.name; if (IP.test(a.ip)) d.ip = a.ip; }
+    }
+    for (const a of this.items) {
+      if (!a.watch || a.device || !IP.test(a.ip)) continue;
+      const port = Number(/^https?:\/\/[^/:]+:(\d+)/i.exec(a.adminUrl)?.[1] ?? (a.adminUrl.startsWith('https') ? 443 : 80));
+      devices.push({ id: a.id, name: a.name, type: 'host', ip: a.ip, port, group: group[a.category] ?? 'other' } as D);
+    }
+  }
+  // true once after a change that the running monitors only pick up on a fresh start
+  takeRestart(): boolean { const r = this.restart; this.restart = false; return r; }
 
   // Access details (user names, passwords, Wi-Fi keys). Local file, hub PC only.
   getAccess(id: string): string { return String(this.secrets().assets?.[id] ?? ''); }

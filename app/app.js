@@ -375,7 +375,27 @@ function renderPhones(p) {
     ? `<div class="code"><bdi dir="ltr">${pairInfo.code.slice(0, 3)} ${pairInfo.code.slice(3)}</bdi><small>קוד חד-פעמי, בתוקף 10 דקות. פותחים את KLEIN בנייד של ${esc(p.name)} ומקלידים אותו.</small></div>`
     : ME.lan ? '<button type="button" class="ghost" id="fpair">צירוף נייד</button>'
     : '<div class="meta small">צירוף ניידים ייפתח כשנפתח את האפליקציה לרשת הבית (השלב הבא).</div>';
-  el.innerHTML = `<div class="lab">ניידים</div>${list}${pair}`;
+  el.innerHTML = `<div class="lab">ניידים</div>${list}${pair}${ME.local ? phoneGuide(p) : ''}`;
+}
+// Joining an iPhone to the house tunnel (for use away from home). Shown only on the hub PC.
+let phoneQr = null;
+function phoneGuide(p) {
+  if (!phoneQr || phoneQr.person !== p.id) return '<button type="button" class="ghost" id="fphone">חיבור אייפון חדש לבית</button>';
+  const n = phoneQr.rows.length, q = 4;
+  let d = '';
+  phoneQr.rows.forEach((r, y) => { for (let x = 0; x < n; x++) if (r[x] === '1') d += `M${x + q} ${y + q}h1v1h-1z`; });
+  return `<div class="phoneqr">
+    <svg viewBox="0 0 ${n + q * 2} ${n + q * 2}" role="img" aria-label="קוד החיבור של ${esc(p.name)}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#000"/></svg>
+    <ol>
+      <li>באייפון של ${esc(p.name)} מתקינים מה-App Store את האפליקציה <bdi dir="ltr">WireGuard</bdi> (חינמית).</li>
+      <li>פותחים אותה, בוחרים <bdi dir="ltr">Add a tunnel</bdi> ואז <bdi dir="ltr">Create from QR code</bdi>, וסורקים את הקוד שכאן. בשם כותבים <bdi dir="ltr">KLEIN</bdi> ומאשרים את הוספת ה-VPN.</li>
+      <li>לוחצים על המנהרה, <bdi dir="ltr">Edit</bdi>, ומדליקים <bdi dir="ltr">On-Demand</bdi> גם ל-<bdi dir="ltr">Cellular</bdi> וגם ל-<bdi dir="ltr">Wi-Fi</bdi>. מעכשיו החיבור לבית עולה לבד.</li>
+      <li>פותחים בספארי את <bdi dir="ltr">${esc(phoneQr.hub)}</bdi>, לוחצים על כפתור השיתוף ובוחרים "הוסף למסך הבית".</li>
+      <li>פותחים את KLEIN ממסך הבית של האייפון, לוחצים כאן על "צירוף נייד" ומקלידים באייפון את הקוד.</li>
+    </ol>
+    <div class="meta small">הקוד הזה אישי לנייד של ${esc(p.name)} ומוצג רק במחשב הבית. לא מצלמים אותו ולא שולחים אותו.</div>
+    <button type="button" class="ghost" id="fphoneclose">סגירה</button>
+  </div>`;
 }
 function renderPerms(p) {
   if (!p) { $('fam-perms').innerHTML = ''; return; }
@@ -403,6 +423,12 @@ $('fam-profile').addEventListener('click', async e => {
   if (e.target.id === 'fview' && p) return viewAs(p.id);
   if (e.target.id === 'fdel' && p && confirm(`להסיר את ${p.name} מהמשפחה? הניידים שלו/ה ינותקו.`)) { await post('remove', { person: p.id }); return; }
   if (e.target.id === 'fpair' && p) { const r = await post('pair', { person: p.id }); if (r.ok) { pairInfo = { person: p.id, code: r.code, expires: r.expires }; renderPhones(p); } return; }
+  if (e.target.id === 'fphone' && p) {
+    const r = await fetch('/api/remote/phone?person=' + encodeURIComponent(p.id)).then(x => x.json()).catch(() => ({ ok: false, error: 'אין תשובה מהשרת' }));
+    if (r.ok) { phoneQr = { person: p.id, rows: r.rows, hub: r.hub }; renderPhones(p); } else toast(r.error);
+    return;
+  }
+  if (e.target.id === 'fphoneclose' && p) { phoneQr = null; renderPhones(p); return; }
   const u = e.target.closest('[data-unpair]');
   if (u && p && confirm('לנתק את הנייד הזה?')) await post('unpair', { person: p.id, device: u.dataset.unpair });
 });
@@ -440,7 +466,7 @@ async function loadAssets() {
 }
 function assetForm(a) {
   const f = (id, label, val, extra = '') => `<label>${label}<input data-f="${id}" value="${esc(val)}" ${extra}></label>`;
-  const live = a.device ? S.entities.get(a.device) : null;
+  const live = S.entities.get(a.device || a.id) || null;
   return `<form class="card setup profile aform" data-asset="${esc(a.id)}" autocomplete="off">
     <div class="h">${a.id ? esc(a.name) : 'פריט חדש'}${live ? `<span class="pill ${live.online ? 'on' : ''}">${live.online ? 'עונה' : 'לא מגיב'}</span>` : ''}</div>
     ${f('name', 'שם', a.name, 'required dir="auto"')}
@@ -448,6 +474,7 @@ function assetForm(a) {
     <div class="two">${f('vendor', 'יצרן / ספק', a.vendor, 'dir="auto"')}${f('model', 'דגם', a.model)}</div>
     <div class="two">${f('serial', 'מספר סידורי', a.serial)}${f('mac', 'כתובת MAC', a.mac)}</div>
     <div class="two">${f('ip', 'כתובת IP', a.ip)}${f('adminUrl', 'כתובת ממשק הניהול', a.adminUrl)}</div>
+    ${a.device ? '<div class="meta small">המערכת עוקבת אחרי המכשיר הזה כל הזמן, לפי השם והכתובת שכתובים כאן.</div>' : `<div class="prow watch"><span>מעקב חי<small>המערכת בודקת כל הזמן שהמכשיר עונה, ומתריעה כשלא</small></span>${sw(!!a.watch, 'data-watch')}</div>`}
     <label>הערות<textarea data-f="notes" rows="3" dir="auto">${esc(a.notes)}</textarea></label>
     ${a.id ? (ME.local
       ? `<label>פרטי גישה (שם משתמש, סיסמה, מפתח Wi-Fi)<textarea data-access rows="3" dir="auto" placeholder="${a.hasAccess ? 'שמורים. לחיצה על הצגה תטען אותם' : 'נשמרים רק במחשב הזה, לא בריפו'}"></textarea></label>
@@ -462,7 +489,7 @@ function renderAssets() {
   const groups = CATS.map(c => [c, ASSETS.filter(a => a.category === c).sort((x, y) => x.name.localeCompare(y.name, 'he'))]).filter(([, l]) => l.length);
   $('assets').innerHTML = groups.map(([c, l]) => `<div class="lab" style="margin:14px 4px 8px">${c}</div>` + l.map(a => {
     if (a.id === assetOpen) return assetForm(a);
-    const live = a.device ? S.entities.get(a.device) : null;
+    const live = S.entities.get(a.device || a.id) || null;
     const filled = ['location', 'vendor', 'model', 'serial', 'mac', 'adminUrl', 'notes'].filter(k => a[k]).length;
     return `<div class="proom"><div class="prow head" data-asset-open="${esc(a.id)}"><span><b>${esc(a.name)}</b><small>${[a.model, a.location, a.ip && `<bdi dir="ltr">${esc(a.ip)}</bdi>`].filter(Boolean).map(x => x.startsWith('<bdi') ? x : esc(x)).join(' · ') || 'עוד לא מולאו פרטים'}</small></span>${live ? `<span class="dot ${live.online ? '' : 'bad'}"></span>` : filled < 2 ? '<span class="pill">חסר מידע</span>' : ''}</div></div>`;
   }).join('')).join('') + (assetOpen === 'new' ? assetForm(blank) : '<button type="button" class="ghost" id="asset-add" style="margin-top:6px">הוספת פריט</button>');
@@ -471,6 +498,8 @@ $('assets').addEventListener('click', async e => {
   const o = e.target.closest('[data-asset-open]');
   if (o) { assetOpen = o.dataset.assetOpen; return renderAssets(); }
   if (e.target.id === 'asset-add') { assetOpen = 'new'; return renderAssets(); }
+  const w = e.target.closest('[data-watch]');
+  if (w) { const on = w.getAttribute('aria-checked') !== 'true'; w.setAttribute('aria-checked', on); w.classList.toggle('on', on); return; }
   const form = e.target.closest('form.aform');
   const act = e.target.dataset.act;
   if (!form || !act) return;
@@ -484,8 +513,10 @@ $('assets').addEventListener('submit', async e => {
   e.preventDefault();
   const form = e.target, body = { id: form.dataset.asset || undefined };
   form.querySelectorAll('[data-f]').forEach(i => { body[i.dataset.f] = i.value; });
+  const w = form.querySelector('[data-watch]');
+  if (w) body.watch = w.getAttribute('aria-checked') === 'true';
   const r = await apost('item', body);
-  if (r.ok) { assetOpen = ''; toast('נשמר', true); loadAssets(); }
+  if (r.ok) { assetOpen = ''; toast(r.restart ? 'נשמר. המערכת מתעדכנת, כחצי דקה' : 'נשמר', true); loadAssets(); }
 });
 
 async function start() {

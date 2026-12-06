@@ -31,7 +31,7 @@ function readJson(req: IncomingMessage, max = 4096): Promise<any> {
   });
 }
 
-export function startServer(opts: { host: string; port: number; appDir: string; state: State; db: Db; family: Family; inventory: Inventory; started: number; controlEnabled: boolean; setup?: SetupHandlers; command?: CommandHandler }) {
+export function startServer(opts: { host: string; port: number; appDir: string; state: State; db: Db; family: Family; inventory: Inventory; started: number; controlEnabled: boolean; setup?: SetupHandlers; command?: CommandHandler; phone?: (person: string) => { rows: string[]; hub: string }; restart?: () => void }) {
   const { state, db, family } = opts;
   const clients = new Map<ServerResponse, Viewer>();
 
@@ -145,6 +145,15 @@ export function startServer(opts: { host: string; port: number; appDir: string; 
           } catch (e) { return send(res, 400, { ok: false, error: e instanceof Error ? e.message : String(e) }); }
           return send(res, 404, { ok: false, error: 'not found' });
         }
+        // ---- joining a phone to the tunnel: shown only on the hub PC's own screen ----
+        if (p === '/api/remote/phone' && req.method === 'GET') {
+          if (!v.local) return send(res, 403, { ok: false, error: 'קוד החיבור מוצג רק במחשב הבית' });
+          if (!opts.phone) return send(res, 404, { ok: false, error: 'הגישה מחוץ לבית עוד לא הוקמה' });
+          const who = family.get(String(url.searchParams.get('person')));
+          if (!who) return send(res, 400, { ok: false, error: 'בן משפחה לא קיים' });
+          try { return send(res, 200, { ok: true, ...opts.phone(who.id) }); }
+          catch (e) { return send(res, 400, { ok: false, error: e instanceof Error ? e.message : String(e) }); }
+        }
         // ---- equipment register ----
         if (p === '/api/inventory' && req.method === 'GET') return send(res, 200, opts.inventory.list());
         if (p === '/api/inventory/access' && req.method === 'GET') {
@@ -155,8 +164,13 @@ export function startServer(opts: { host: string; port: number; appDir: string; 
           const b = await readJson(req, 16384);
           try {
             switch (p.slice('/api/inventory/'.length)) {
-              case 'item': return send(res, 200, { ok: true, id: opts.inventory.upsert(b).id });
-              case 'remove': opts.inventory.remove(String(b.id ?? '')); return send(res, 200, { ok: true });
+              case 'item': case 'remove': {
+                const id = p.endsWith('item') ? opts.inventory.upsert(b).id : (opts.inventory.remove(String(b.id ?? '')), '');
+                const restart = opts.inventory.takeRestart();
+                send(res, 200, { ok: true, id, restart });
+                if (restart) opts.restart?.();
+                return;
+              }
               case 'access':
                 if (!v.local) return send(res, 403, { ok: false, error: 'פרטי גישה נשמרים רק ממחשב הבית' });
                 opts.inventory.setAccess(String(b.id ?? ''), String(b.text ?? '')); return send(res, 200, { ok: true });

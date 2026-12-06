@@ -16,6 +16,7 @@ import { SamsungAdapter } from './adapters/samsung.ts';
 import { CastAdapter } from './adapters/cast.ts';
 import { RtiAdapter } from './adapters/rti.ts';
 import { IppAdapter } from './adapters/ipp.ts';
+import { RemoteAdapter, phoneSetup } from './adapters/remote.ts';
 import { VitreaAdapter, mapCatalog } from './adapters/vitrea.ts';
 import { Family } from './core/family.ts';
 import { Inventory } from './core/inventory.ts';
@@ -44,11 +45,15 @@ const catalog = () => {
 };
 const family = new Family(dataDir, catalog);
 const inventory = new Inventory(dataDir, secretsPath, devices);
+inventory.overlay(devices);
 
 let vitrea: VitreaAdapter | undefined;
 const { broadcast } = startServer({
   host: config.server?.host ?? '127.0.0.1', port: config.server?.port ?? 8787,
   appDir: join(root, 'app'), state, db, family, inventory, started, controlEnabled: !!config.control?.enabled,
+  phone: id => phoneSetup(dataDir, id),
+  // a monitored device was renamed, moved to another address, added or removed: start afresh (the supervisor brings the hub back)
+  restart: () => { ctx.log('info', 'hub', 'רישום הציוד השתנה · המערכת עולה מחדש'); setTimeout(() => process.exit(0), 500); },
   // Control is opened per device in home.json (control.devices). Every command is written to the event log.
   command: async (entity, action, value, who) => {
     const dev = entity.split('.')[0];
@@ -116,6 +121,7 @@ const factories: Record<string, (d: DeviceConfig) => Adapter> = {
 };
 
 const adapters: Adapter[] = [new InternetAdapter(), new LanScanAdapter(devices)];
+if (existsSync(join(dataDir, 'wireguard', 'index.json'))) adapters.push(new RemoteAdapter(dataDir));
 for (const d of devices) {
   const f = factories[d.type];
   if (!f) { ctx.log('warn', 'hub', `no adapter for type ${d.type} (${d.id})`); continue; }
