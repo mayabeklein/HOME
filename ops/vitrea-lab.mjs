@@ -75,10 +75,12 @@ class Box {
   end() { try { this.s.destroy(); } catch { /* closed */ } }
 }
 
-function secrets() {
+function secrets(which = 'admin') {
   const s = JSON.parse(readFileSync(join(root, 'config', 'secrets.local.json'), 'utf8'));
-  if (!s.vitreaAdmin?.user || !s.vitreaAdmin?.password) throw new Error('vitreaAdmin.user / vitreaAdmin.password missing in config/secrets.local.json');
-  return s.vitreaAdmin;
+  // which='app' reuses the app credentials the owner already stored (no new password needed).
+  const cred = which === 'app' ? s.vitrea : s.vitreaAdmin;
+  if (!cred?.user || !cred?.password) throw new Error(`credentials for "${which}" missing in config/secrets.local.json`);
+  return cred;
 }
 function loginData({ user, password }) {
   const u = Buffer.from(user, 'utf16le'), p = Buffer.from(password, 'utf16le');
@@ -96,8 +98,9 @@ try {
   if (mode === 'snapshot') {
     record({ mode, note, snapshot: await box.snapshot() });
   } else if (mode === 'login-test') {
+    const which = rest[0] === 'app' ? 'app' : 'admin';
     const before = await box.snapshot();
-    const login = await box.tx(0x01, loginData(secrets()), 2500);
+    const login = await box.tx(0x01, loginData(secrets(which)), 2500);
     const gated = {};
     for (const [name, op, data] of [['room0', 0x1a, [0]], ['node1', 0x1f, [1]], ['key1.1', 0x2b, [1, 1]], ['units', 0x60, []]]) gated[name] = await box.tx(op, data, 900);
     const after = await box.snapshot();
