@@ -1,0 +1,6 @@
+# local runtime data and secrets - never in the repo
+data/
+backups/
+secrets.local.json
+vitrea-map.json
+node_modules/

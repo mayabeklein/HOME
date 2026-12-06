@@ -1,0 +1,19 @@
+{
+  "server": { "host": "127.0.0.1", "port": 8787 },
+  "control": { "enabled": false, "note": "Stage 1 is read-only. Control opens per device in stage 2, after testing." },
+  "devices": [
+    { "id": "router",  "name": "ראוטר בזק HT-360AX",        "type": "host",    "ip": "10.0.0.138", "port": 80,    "group": "net",   "critical": true },
+    { "id": "mesh1",   "name": "Mesh בזק (1)",               "type": "host",    "ip": "10.0.0.1",   "port": 80,    "group": "net",   "critical": true },
+    { "id": "mesh2",   "name": "Mesh בזק (2)",               "type": "host",    "ip": "10.0.0.3",   "port": 80,    "group": "net",   "critical": true },
+    { "id": "cisco",   "name": "Cisco RV110W (ישן)",         "type": "host",    "ip": "10.0.0.103", "port": 80,    "group": "net" },
+    { "id": "netgear", "name": "Netgear D6400 (ישן)",        "type": "host",    "ip": "10.0.0.104", "port": 80,    "group": "net" },
+    { "id": "rti",     "name": "בקר RTI",                    "type": "rti",     "ip": "10.0.0.120", "port": 80,    "group": "smart", "critical": true },
+    { "id": "vitrea",  "name": "Vitrea – תאורה ותריסים",      "type": "vitrea",  "ip": "10.0.0.136", "port": 11503, "group": "smart", "critical": true },
+    { "id": "tv",      "name": "טלוויזיה Samsung 65\"",       "type": "samsung", "ip": "10.0.0.13",  "port": 8001,  "group": "media" },
+    { "id": "cast",    "name": "Chromecast – חדר משפחה",      "type": "cast",    "ip": "10.0.0.2",   "port": 8008,  "group": "media" },
+    { "id": "nr1605",  "name": "רסיבר Marantz NR1605",        "type": "marantz", "ip": "10.0.0.112", "port": 80,    "group": "media" },
+    { "id": "sr5010",  "name": "רסיבר Marantz SR5010",        "type": "marantz", "ip": "10.0.0.113", "port": 80,    "group": "media" },
+    { "id": "vsx933",  "name": "רסיבר Pioneer VSX-933",       "type": "pioneer", "ip": "10.0.0.107", "port": 60128, "group": "media" },
+    { "id": "printer", "name": "מדפסת HP",                    "type": "ipp",     "ip": "10.0.0.11",  "port": 631,   "group": "other" }
+  ]
+}
