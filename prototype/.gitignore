@@ -1,0 +1,3 @@
+# Local only - never commit
+secrets.local.json
+vitrea-map.json
