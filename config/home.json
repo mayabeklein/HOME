@@ -1,6 +1,6 @@
 {
   "server": { "host": "127.0.0.1", "port": 8787 },
-  "control": { "enabled": false, "note": "Stage 1 is read-only. Control opens per device in stage 2, after testing." },
+  "control": { "enabled": true, "devices": ["vitrea"], "note": "Control is opened per device. Vitrea: lights, dimmers, blinds, scenarios (from 6.12.2026)." },
   "devices": [
     { "id": "router",  "name": "ראוטר בזק HT-360AX",        "type": "host",    "ip": "10.0.0.138", "port": 80,    "group": "net",   "critical": true },
     { "id": "mesh1",   "name": "Mesh בזק (1)",               "type": "host",    "ip": "10.0.0.1",   "port": 80,    "group": "net",   "critical": true },

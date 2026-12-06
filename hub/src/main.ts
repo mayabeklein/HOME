@@ -1,6 +1,6 @@
 // Home hub - entry point.  Run:  node hub/src/main.ts
 // Reads config/home.json and config/secrets.local.json (local only, never committed).
-import { readFileSync, existsSync, mkdirSync } from 'node:fs';
+import { readFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { State } from './core/state.ts';
@@ -33,9 +33,36 @@ const started = Date.now();
 const devices: DeviceConfig[] = config.devices;
 const critical = new Set(devices.filter(d => d.critical).map(d => d.id));
 
+let vitrea: VitreaAdapter | undefined;
 const { broadcast } = startServer({
   host: config.server?.host ?? '127.0.0.1', port: config.server?.port ?? 8787,
   appDir: join(root, 'app'), state, db, started, controlEnabled: !!config.control?.enabled,
+  // Control is opened per device in home.json (control.devices). Every command is written to the event log.
+  command: async (entity, action, value) => {
+    const dev = entity.split('.')[0];
+    if (!(config.control?.devices ?? []).includes(dev)) return { ok: false, error: `השליטה ב-${dev} עוד לא נפתחה` };
+    const name = state.entities.get(entity)?.name ?? entity;
+    let res: { ok: boolean; error?: string };
+    try {
+      res = dev === 'vitrea' && vitrea ? await vitrea.command(entity, action, value) : { ok: false, error: 'אין שליטה במכשיר הזה' };
+    } catch (e) { res = { ok: false, error: e instanceof Error ? e.message : String(e) }; }
+    ctx.log(res.ok ? 'info' : 'warn', dev, `פקודה: ${name} · ${action}${value !== undefined ? ' ' + value : ''}${res.ok ? '' : ' · נכשל: ' + res.error}`);
+    return res;
+  },
+  setup: {
+    // Entered by the user on the hub PC. Tested against the controller first; saved locally only on success.
+    vitrea: async (user, password) => {
+      if (!vitrea) return { ok: false, error: 'Vitrea לא מוגדר ב-home.json' };
+      const res = await vitrea.useCredentials(user, password);
+      if (res.ok) {
+        const cur = existsSync(secretsPath) ? JSON.parse(readFileSync(secretsPath, 'utf8')) : {};
+        cur.vitrea = { user, password };
+        writeFileSync(secretsPath, JSON.stringify(cur, null, 2));
+        ctx.log('info', 'vitrea', `משתמש האפליקציה הוגדר (${user}) והחיבור נבדק בהצלחה`);
+      } else ctx.log('warn', 'vitrea', `ניסיון הגדרת משתמש נכשל: ${res.error}`);
+      return res;
+    },
+  },
 });
 
 const ctx: HubContext = {
@@ -66,7 +93,7 @@ const factories: Record<string, (d: DeviceConfig) => Adapter> = {
   cast: d => new CastAdapter(d),
   rti: d => new RtiAdapter(d),
   ipp: d => new IppAdapter(d),
-  vitrea: d => new VitreaAdapter(d),
+  vitrea: d => (vitrea = new VitreaAdapter(d)),
 };
 
 const adapters: Adapter[] = [new InternetAdapter(), new LanScanAdapter(devices)];

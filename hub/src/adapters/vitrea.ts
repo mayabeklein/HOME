@@ -4,14 +4,36 @@ import { join } from 'node:path';
 import type { Adapter, DeviceConfig, HubContext } from '../types.ts';
 import { tcpCheck, errMsg } from '../core/net.ts';
 
-// Vitrea VBox - mobile-app protocol on TCP 11503 ("VTP" framing). READ-ONLY.
+// Vitrea VBox - mobile-app protocol on TCP 11503 ("VTP" framing), the same one the official phone app uses.
 // Frame: 56 54 50 3E|3C, opcode, len(=payload+2), msgId, payload..., checksum (sum of previous bytes & 0xFF).
-// Framing verified live 6.12.2026. Write opcodes (0x32 set key, 0x3E run scenario) are not in the allow-list.
-const READ_OPS = new Set([0x01, 0x02, 0x03, 0x04, 0x05, 0x14, 0x15, 0x1e, 0x1f, 0x28, 0x33, 0x34, 0x3c, 0x3d, 0x42]);
-const OP = { LOGIN: 0x01, LOGOUT: 0x02, KEEPALIVE: 0x03, ROOMS: 0x14, ROOM: 0x15, NODES: 0x1e, NODE: 0x1f, KEY: 0x28, KEY_STATUS: 0x33, ALL_KEYS: 0x34 };
+// Framing and login verified live 6.12.2026. Command layouts from codecrumb/vitrea-ha (reverse-engineered
+// from the Android app com.vitrea.v7), cross-checked with bdsoha/vitrea-client.
+const OP = {
+  ACK: 0x00, LOGIN: 0x01, LOGOUT: 0x02, KEEPALIVE: 0x03, VERSION: 0x04, SUPER: 0x05,
+  ROOMS: 0x14, ROOM: 0x15, NODES: 0x1e, NODE: 0x1f, KEY: 0x28,
+  SET_KEY: 0x32, KEY_STATUS: 0x33, ALL_KEYS: 0x34,
+  SCENES: 0x3c, SCENE: 0x3d, RUN_SCENE: 0x3e, SCENES_STATUS: 0x42,
+};
+const READ_OPS = new Set([OP.LOGIN, OP.LOGOUT, OP.KEEPALIVE, OP.VERSION, OP.SUPER, OP.ROOMS, OP.ROOM, OP.NODES, OP.NODE, OP.KEY, OP.KEY_STATUS, OP.ALL_KEYS, OP.SCENES, OP.SCENE, OP.SCENES_STATUS]);
+const CONTROL_OPS = new Set([OP.SET_KEY, OP.RUN_SCENE]);   // only through command(), only when control is enabled
+const ON = 0x4f, OFF = 0x46;
+
+// Key category byte from key params (0x28) -> what it is in the house.
+const CATEGORY: Record<number, { kind: string; dimmable?: boolean }> = {
+  2: { kind: 'light' }, 13: { kind: 'light' }, 14: { kind: 'light' },
+  5: { kind: 'light', dimmable: true }, 10: { kind: 'light', dimmable: true },
+  3: { kind: 'blind' }, 11: { kind: 'blind' },
+  15: { kind: 'boiler' }, 18: { kind: 'fan' }, 4: { kind: 'button' },
+};
 
 type Frame = { op: number; data: Buffer };
-type VitreaMap = { built: string; rooms: { id: number; name: string }[]; nodes: { id: number; type: number | null; room: number | null; keys: { key: number; name: string; raw: string }[]; raw: string }[] };
+type MapKey = { key: number; name: string; category: number; cls: number; room: number | null; raw: string };
+type VitreaMap = {
+  version: 2; built: string;
+  rooms: { id: number; name: string }[];
+  nodes: { id: number; type: number | null; room: number | null; keys: MapKey[]; raw: string }[];
+  scenes: { id: number; name: string }[];
+};
 
 export function frame(op: number, id: number, payload: number[] = []): Buffer {
   const f = [0x56, 0x54, 0x50, 0x3e, op, payload.length + 2, id, ...payload];
@@ -19,24 +41,13 @@ export function frame(op: number, id: number, payload: number[] = []): Buffer {
 }
 
 const str = (s: string): number[] => { const b = Buffer.from(s, 'utf16le'); if (b.length > 255) throw new Error('too long'); return [b.length, ...b]; };
-
-// Longest plausible [byteLength][UTF-16LE] string inside a payload (key names).
-export function utf16Name(d: Buffer): string {
-  let best = '';
-  for (let i = 0; i < d.length; i++) {
-    const L = d[i];
-    if (L >= 2 && L % 2 === 0 && i + 1 + L <= d.length) {
-      const s = d.subarray(i + 1, i + 1 + L).toString('utf16le');
-      if (/^[\p{L}\p{N} .\-_/()'"+]+$/u.test(s) && s.length > best.length) best = s.trim();
-    }
-  }
-  return best;
-}
+const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 class VtpClient {
   sock = new Socket();
   buf = Buffer.alloc(0);
   id = 0;
+  lastIo = Date.now();
   chain: Promise<unknown> = Promise.resolve();
   pending: { op: number; resolve: (f: Frame) => void; reject: (e: Error) => void; timer: NodeJS.Timeout } | null = null;
   onPush: (f: Frame) => void = () => {};
@@ -53,6 +64,7 @@ class VtpClient {
   }
 
   onData(chunk: Buffer): void {
+    this.lastIo = Date.now();
     this.buf = Buffer.concat([this.buf, chunk]);
     for (;;) {
       let s = 0;
@@ -66,21 +78,24 @@ class VtpClient {
       let sum = 0; for (let i = 0; i < total - 1; i++) sum = (sum + f[i]) & 0xff;
       if (sum !== f[total - 1]) continue;
       const fr: Frame = { op: f[4], data: Buffer.from(f.subarray(7, total - 1)) };
-      if (this.pending && (fr.op === this.pending.op || fr.op === 0)) {
+      // The box does not echo msgId reliably: replies are matched by opcode (or ACK/NACK = op 0).
+      if (this.pending && (fr.op === this.pending.op || fr.op === OP.ACK)) {
         const p = this.pending; this.pending = null; clearTimeout(p.timer); p.resolve(fr);
       } else this.onPush(fr);
     }
   }
 
-  request(op: number, payload: number[] = [], ms = 2500): Promise<Frame> {
-    if (!READ_OPS.has(op)) return Promise.reject(new Error(`opcode 0x${op.toString(16)} not allowed (read-only)`));
+  // One request in flight at a time, paced: the controller stops answering under bursts.
+  request(op: number, payload: number[] = [], ms = 2500, control = false): Promise<Frame> {
+    if (!READ_OPS.has(op) && !(control && CONTROL_OPS.has(op))) return Promise.reject(new Error(`opcode 0x${op.toString(16)} not allowed`));
     const p = this.chain.then(() => new Promise<Frame>((resolve, reject) => {
       this.id = (this.id % 255) + 1;
       const timer = setTimeout(() => { this.pending = null; reject(new Error(`timeout 0x${op.toString(16)}`)); }, ms);
       this.pending = { op, resolve, reject, timer };
+      this.lastIo = Date.now();
       this.sock.write(frame(op, this.id, payload));
     }));
-    this.chain = p.catch(() => {});
+    this.chain = p.catch(() => {}).then(() => sleep(60));
     return p;
   }
 
@@ -90,6 +105,8 @@ class VtpClient {
   }
 }
 
+type LoginResult = { ok: boolean; error?: string };
+
 export class VitreaAdapter implements Adapter {
   name = 'vitrea';
   d: DeviceConfig;
@@ -98,6 +115,8 @@ export class VitreaAdapter implements Adapter {
   timers: NodeJS.Timeout[] = [];
   stopped = false;
   map: VitreaMap | null = null;
+  gen = 0;   // bumped on every reset, so callbacks of an old connection never act
+  lastLogin = 0;
 
   constructor(d: DeviceConfig) { this.d = d; }
 
@@ -108,109 +127,196 @@ export class VitreaAdapter implements Adapter {
   start(ctx: HubContext): void {
     this.ctx = ctx;
     const cred = ctx.secrets?.vitrea;
-    if (!cred?.user || !cred?.password) {
-      const check = async () => {
-        let up = false;
-        for (let i = 0; i < 3 && !up; i++) { up = await tcpCheck(this.d.ip, this.d.port); if (!up) await new Promise(r => setTimeout(r, 5000)); }
-        this.dev(up, { status: 'no-credentials' });
-      };
-      void check();
-      this.timers.push(setInterval(check, 60000));
-      return;
-    }
-    void this.session(cred.user, cred.password);
+    if (cred?.user && cred?.password) void this.session(cred.user, cred.password, this.gen);
+    else this.waitForCredentials();
   }
 
-  async session(user: string, pass: string): Promise<void> {
+  waitForCredentials(): void {
+    const g = this.gen;
+    const check = async () => {
+      let up = false;
+      for (let i = 0; i < 3 && !up; i++) { up = await tcpCheck(this.d.ip, this.d.port); if (!up) await sleep(5000); }
+      if (g === this.gen) this.dev(up, { status: 'no-credentials' });
+    };
+    void check();
+    this.timers.push(setInterval(check, 60000));
+  }
+
+  reset(): void {
+    this.gen++;
+    for (const t of this.timers) clearTimeout(t);
+    this.timers = [];
+    this.client?.close();
+    this.client = null;
+  }
+
+  static loginMessage(code: number): string {
+    return code === 2 ? 'שם משתמש או סיסמה שגויים'
+      : `הכניסה נדחתה (קוד ${code}) · אולי המשתמש כבר מחובר ממכשיר אחר. לאפליקציה צריך משתמש משלה.`;
+  }
+
+  // From the app's setup page: reconnect with the new user and report the login result.
+  // On failure the previous connection (if any) is restored. Saving is done by the caller on success.
+  useCredentials(user: string, pass: string): Promise<LoginResult> {
+    const prev = this.ctx!.secrets?.vitrea;
+    this.reset();
+    return new Promise(resolve => {
+      void this.session(user, pass, this.gen, res => {
+        if (res.ok) this.ctx!.secrets.vitrea = { user, password: pass };
+        else {
+          this.reset();
+          if (prev?.user && prev?.password) void this.session(prev.user, prev.password, this.gen);
+          else this.waitForCredentials();
+        }
+        resolve(res);
+      });
+    });
+  }
+
+  async session(user: string, pass: string, g: number, report?: (r: LoginResult) => void): Promise<void> {
     const ctx = this.ctx!;
-    let retryMs = 10000;
+    let retryMs = 6000;
+    let reported = false;
+    const done = (r: LoginResult) => { if (report && !reported) { reported = true; report(r); } };
     try {
+      const wait = this.lastLogin + 5000 - Date.now();   // the box needs >= 5s between logins
+      if (wait > 0) await sleep(wait);
+      if (g !== this.gen) return;
       const c = new VtpClient();
       this.client = c;
       await c.connect(this.d.ip, this.d.port);
-      const r = await c.request(OP.LOGIN, [...str(user), ...str(pass)]);
+      this.lastLogin = Date.now();
+      const r = await c.request(OP.LOGIN, [...str(user), ...str(pass)], 4000);
+      if (g !== this.gen) { c.sock.destroy(); return; }
       if (r.op !== OP.LOGIN) {
-        const code = r.data[0] ?? -1;
-        const msg = code === 2 ? 'שם משתמש או סיסמה שגויים' : `הכניסה נדחתה (קוד ${code}) · אולי המשתמש מחובר ממכשיר אחר`;
+        const msg = VitreaAdapter.loginMessage(r.data[0] ?? -1);
         this.dev(true, { status: 'login-failed', error: msg });
         ctx.log('warn', 'vitrea', msg);
+        done({ ok: false, error: msg });
         c.sock.destroy();
         retryMs = 10 * 60 * 1000;           // do not hammer the controller with bad logins
         throw new Error(msg);
       }
+      done({ ok: true });
+      // same handshake as the official app
+      await c.request(OP.VERSION).catch(() => null);
+      await c.request(OP.SUPER).catch(() => null);
       c.onPush = f => this.onPush(f);
-      c.onClose = () => { if (!this.stopped) { this.dev(false, { status: 'reconnecting' }); this.timers.push(setTimeout(() => void this.session(user, pass), 10000)); } };
-      this.map = await this.loadMap(c);
-      this.publishKeys();
+      c.onClose = () => {
+        if (this.stopped || g !== this.gen) return;
+        this.dev(false, { status: 'reconnecting' });
+        this.timers.push(setTimeout(() => void this.session(user, pass, g), 6000));
+      };
+      // The box drops quiet mobile sessions within ~10s: ping whenever idle for 5s.
+      this.timers.push(setInterval(() => {
+        if (Date.now() - c.lastIo > 5000) void c.request(OP.KEEPALIVE, [], 3000).catch(() => c.sock.destroy());
+      }, 3000));
+      if (!this.map) this.map = await this.loadMap(c);
+      this.publish();
       await this.refreshAll(c);
-      this.dev(true, { status: 'connected', rooms: this.map.rooms.length, keys: this.map.nodes.reduce((n, x) => n + x.keys.length, 0), mapBuilt: this.map.built, error: null });
-      ctx.log('info', 'vitrea', `מחובר · ${this.map.rooms.length} חדרים · ${this.map.nodes.length} רכיבים`);
-      this.timers.push(setInterval(() => void c.request(OP.KEEPALIVE).catch(() => c.sock.destroy()), 20000));
+      const keys = this.map.nodes.reduce((n, x) => n + x.keys.filter(k => this.usable(k)).length, 0);
+      this.dev(true, { status: 'connected', rooms: this.map.rooms.length, keys, scenes: this.map.scenes.length, mapBuilt: this.map.built, error: null });
+      ctx.log('info', 'vitrea', `מחובר · ${this.map.rooms.length} חדרים · ${keys} מפסקים · ${this.map.scenes.length} תרחישים`);
       this.timers.push(setInterval(() => void this.refreshAll(c).catch(() => {}), 60000));
     } catch (e) {
-      if (!this.stopped && this.client) {
-        const m = errMsg(e);
-        if (retryMs === 10000) this.dev(await tcpCheck(this.d.ip, this.d.port), { status: 'error', error: m });
-        this.client.sock.destroy();
+      done({ ok: false, error: `אין תקשורת עם הבקר: ${errMsg(e)}` });
+      if (!this.stopped && g === this.gen) {
+        if (retryMs !== 10 * 60 * 1000) this.dev(await tcpCheck(this.d.ip, this.d.port), { status: 'error', error: errMsg(e) });
+        this.client?.sock.destroy();
         this.client = null;
-        this.timers.push(setTimeout(() => void this.session(user, pass), retryMs));
+        this.timers.push(setTimeout(() => void this.session(user, pass, g), retryMs));
       }
     }
   }
 
   async loadMap(c: VtpClient): Promise<VitreaMap> {
     const file = join(this.ctx!.dataDir, 'vitrea-map.json');
-    if (existsSync(file)) return JSON.parse(readFileSync(file, 'utf8'));
+    if (existsSync(file)) {
+      const m = JSON.parse(readFileSync(file, 'utf8'));
+      if (m.version === 2) return m;
+    }
+    const utf16 = (b: Buffer, lenAt: number) => { const L = b[lenAt] ?? 0; return L > 0 ? b.subarray(lenAt + 1, lenAt + 1 + L).toString('utf16le').trim() : ''; };
     const rooms: VitreaMap['rooms'] = [];
     const r = await c.request(OP.ROOMS);
-    if (r.op === OP.ROOMS && r.data.length >= 2) {
+    if (r.op === OP.ROOMS && r.data.length >= 1) {
       for (const rid of r.data.subarray(1, 1 + r.data[0])) {
-        const p = await c.request(OP.ROOM, [rid]);
-        const L = p.data[2] ?? 0;
-        rooms.push({ id: rid, name: p.op === OP.ROOM && L > 0 ? p.data.subarray(3, 3 + L).toString('utf16le') : '' });
+        const p = await c.request(OP.ROOM, [rid]);                   // [room, floor, nameLen, name]
+        rooms.push({ id: rid, name: p.op === OP.ROOM ? utf16(p.data, 2) : '' });
       }
     }
     const nodes: VitreaMap['nodes'] = [];
     const n = await c.request(OP.NODES);
-    if (n.op === OP.NODES && n.data.length >= 2) {
+    if (n.op === OP.NODES && n.data.length >= 1) {
       for (const nid of n.data.subarray(1, 1 + n.data[0])) {
-        const p = await c.request(OP.NODE, [nid]);
+        const p = await c.request(OP.NODE, [nid]);                   // [node, type, numKeys, ?, ?, room]
         const ok = p.op === OP.NODE && p.data.length >= 6;
-        const keys: VitreaMap['nodes'][number]['keys'] = [];
-        const count = ok ? p.data[2] : 0;
-        for (let k = 0; k < count; k++) {
-          const kp = await c.request(OP.KEY, [nid, k + 1]);
-          keys.push({ key: k, name: utf16Name(kp.data), raw: kp.data.toString('hex') });
+        const keys: MapKey[] = [];
+        for (let k = 0; k < (ok ? p.data[2] : 0); k++) {
+          const kp = await c.request(OP.KEY, [nid, k + 1]);          // [node, key, type, class, category, room, nameLen, name]
+          const kd = kp.op === OP.KEY ? kp.data : Buffer.alloc(0);
+          keys.push({ key: k, name: utf16(kd, 6), category: kd[4] ?? 0, cls: kd[3] ?? 0, room: kd.length > 5 ? kd[5] : null, raw: kd.toString('hex') });
         }
         nodes.push({ id: nid, type: ok ? p.data[1] : null, room: ok ? p.data[5] : null, keys, raw: p.data.toString('hex') });
       }
     }
-    const map: VitreaMap = { built: new Date().toISOString(), rooms, nodes };
+    // Scenarios: 0x3C sometimes omits some, so take the union with 0x42.
+    const ids = new Set<number>();
+    const s1 = await c.request(OP.SCENES).catch(() => null);
+    if (s1?.op === OP.SCENES) for (const id of s1.data.subarray(1, 1 + s1.data[0])) ids.add(id);
+    const s2 = await c.request(OP.SCENES_STATUS).catch(() => null);
+    if (s2?.op === OP.SCENES_STATUS) for (let i = 0; i < s2.data[0]; i++) { const id = s2.data[1 + 2 * i]; if (id !== undefined) ids.add(id); }
+    const scenes: VitreaMap['scenes'] = [];
+    for (const id of [...ids].sort((a, b) => a - b)) {
+      const p = await c.request(OP.SCENE, [id]).catch(() => null);  // [number, nameLen, name]
+      scenes.push({ id, name: p?.op === OP.SCENE ? utf16(p.data, 1) : '' });
+    }
+    const map: VitreaMap = { version: 2, built: new Date().toISOString(), rooms, nodes, scenes };
     writeFileSync(file, JSON.stringify(map, null, 2));
     return map;
   }
 
+  // Physical keys only (class 255); category 0 = not in use.
+  usable(k: MapKey): boolean { return k.cls === 255 && k.category !== 0; }
   keyId(node: number, key: number): string { return `vitrea.${node}.${key}`; }
+  info(node: number, key: number) {
+    const k = this.map?.nodes.find(n => n.id === node)?.keys.find(x => x.key === key);
+    return { k, cat: CATEGORY[k?.category ?? -1] ?? { kind: 'switch' } };
+  }
 
-  publishKeys(): void {
+  publish(): void {
     const roomName = new Map(this.map!.rooms.map(r => [r.id, r.name]));
     for (const node of this.map!.nodes) {
       for (const k of node.keys) {
+        if (!this.usable(k)) continue;
+        const cat = CATEGORY[k.category] ?? { kind: 'switch' };
+        const room = (k.room && roomName.get(k.room)) || (node.room !== null && roomName.get(node.room)) || 'ללא חדר';
         this.ctx!.update(this.keyId(node.id, k.key), {
-          device: 'vitrea', kind: 'light', group: 'lights', online: true,
-          name: k.name || `מפסק ${node.id}/${k.key + 1}`, room: (node.room !== null && roomName.get(node.room)) || 'ללא חדר',
+          device: 'vitrea', kind: cat.kind, group: 'lights', online: true, room,
+          name: k.name || `מפסק ${node.id}/${k.key + 1}`, state: { dimmable: !!cat.dimmable },
         });
       }
+    }
+    for (const s of this.map!.scenes) {
+      this.ctx!.update(`vitrea.scene.${s.id}`, { device: 'vitrea', kind: 'scene', group: 'scenes', online: true, room: 'תרחישים', name: s.name || `תרחיש ${s.id}`, state: {} });
     }
   }
 
   setKey(node: number, key: number, status: number, ratio: number): void {
-    this.ctx!.update(this.keyId(node, key), { online: true, state: { on: status === 0x4f, level: ratio } });
+    const { k, cat } = this.info(node, key);
+    if (!k || !this.usable(k)) return;
+    const id = this.keyId(node, key);
+    if (cat.kind === 'blind') {
+      // Moving: status ON with ratio 0. At rest: status OFF with the position (0 closed .. 100 open).
+      this.ctx!.update(id, { online: true, state: status === ON ? { moving: true } : { moving: false, position: ratio } });
+    } else {
+      this.ctx!.update(id, { online: true, state: { on: status === ON, level: cat.dimmable ? ratio : undefined } });
+    }
   }
 
   async refreshAll(c: VtpClient): Promise<void> {
     for (const node of this.map!.nodes) {
-      const r = await c.request(OP.ALL_KEYS, [node.id]);
+      if (!node.keys.some(k => this.usable(k))) continue;
+      const r = await c.request(OP.ALL_KEYS, [node.id]);            // [node, count, (status, ratio, tHi, tLo)*]
       if (r.op !== OP.ALL_KEYS || r.data.length < 2) continue;
       for (let k = 0; k < r.data[1]; k++) {
         const o = 2 + 4 * k;
@@ -220,9 +326,46 @@ export class VitreaAdapter implements Adapter {
     }
   }
 
-  // The controller pushes 0x33 whenever a key changes (e.g. someone pressed a wall switch).
+  // The controller pushes 0x33 whenever a key changes (wall switch, other app, scenario).
   onPush(f: Frame): void {
     if (f.op === OP.KEY_STATUS && f.data.length >= 4) this.setKey(f.data[0], f.data[1] - 1, f.data[2], f.data[3]);
+  }
+
+  // ---------- control ----------
+  // entity: vitrea.<node>.<key> or vitrea.scene.<n>; action per kind (see app).
+  async command(entity: string, action: string, value?: number): Promise<{ ok: boolean; error?: string }> {
+    const c = this.client;
+    if (!c || !this.map) return { ok: false, error: 'הבקר לא מחובר' };
+    const parts = entity.split('.');
+    const check = (r: Frame, op: number) => r.op === op || (r.op === OP.ACK && r.data[0] === 0);
+    if (parts[1] === 'scene') {
+      const id = Number(parts[2]);
+      if (!this.map.scenes.some(s => s.id === id)) return { ok: false, error: 'תרחיש לא קיים' };
+      const r = await c.request(OP.RUN_SCENE, [id, 2], 3000, true);   // 2 = execute now
+      return check(r, OP.RUN_SCENE) ? { ok: true } : { ok: false, error: `הבקר דחה (קוד ${r.data[0]})` };
+    }
+    const node = Number(parts[1]), key = Number(parts[2]);
+    const { k, cat } = this.info(node, key);
+    if (!k || !this.usable(k)) return { ok: false, error: 'מפסק לא קיים' };
+    const v = Math.max(0, Math.min(100, Math.round(Number(value ?? 0))));
+    let status = OFF, ratio = 0, timer = 0;
+    if (cat.kind === 'blind') {
+      if (action === 'open') { status = ON; ratio = 100; }
+      else if (action === 'close') { status = ON; ratio = 0; }
+      else if (action === 'stop') { status = OFF; ratio = 255; }
+      else if (action === 'position') { status = ON; ratio = v; }
+      else return { ok: false, error: 'פעולה לא מוכרת לתריס' };
+    } else {
+      if (action === 'on') { status = ON; ratio = cat.dimmable ? 254 : 0; if (cat.kind === 'boiler') timer = 0xffff; }   // 254 = restore last level
+      else if (action === 'off') status = OFF;
+      else if (action === 'level' && cat.dimmable) { if (v === 0) status = OFF; else { status = ON; ratio = v; } }
+      else return { ok: false, error: 'פעולה לא מוכרת' };
+    }
+    const r = await c.request(OP.SET_KEY, [node, key + 1, status, ratio, (timer >> 8) & 0xff, timer & 0xff], 3000, true);
+    if (!check(r, OP.SET_KEY)) return { ok: false, error: `הבקר דחה (קוד ${r.data[0]})` };
+    // read back the key so the app shows the real result even if no push arrives
+    setTimeout(() => void c.request(OP.KEY_STATUS, [node, key + 1]).then(s => { if (s.op === OP.KEY_STATUS && s.data.length >= 4) this.setKey(s.data[0], s.data[1] - 1, s.data[2], s.data[3]); }).catch(() => {}), 400);
+    return { ok: true };
   }
 
   stop(): void {

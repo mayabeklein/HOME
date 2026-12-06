@@ -88,7 +88,7 @@ function renderHome() {
   $('alerts').innerHTML = al.length
     ? al.map(a => `<div class="alert ${a.lvl}"><div><b>${esc(a.title)}</b>${esc(a.text || '')}</div></div>`).join('')
     : `<div class="alert ok"><div><b>הכל תקין</b>כל המערכות עונות.</div></div>`;
-  const list = [...S.entities.values()].filter(e => e.kind !== 'light');
+  const list = [...S.entities.values()].filter(e => !isKey(e));
   const on = list.filter(e => e.online).length;
   const lights = [...S.entities.values()].filter(e => e.kind === 'light');
   const media = list.filter(e => e.group === 'media');
@@ -104,20 +104,80 @@ function renderHome() {
   ].join('');
 }
 
+// ---------- lights, blinds, scenarios (Vitrea) ----------
+function isKey(e) { return e.id.startsWith('vitrea.'); }
+let interacting = false;   // do not redraw under the user's finger while a slider is dragged
+const KIND_ORDER = { light: 1, fan: 2, boiler: 3, blind: 4, button: 5, switch: 6, scene: 7 };
+
+function keyTile(k) {
+  const st = k.state || {};
+  const pend = S.pending.has(k.id) ? ' pend' : '';
+  if (k.kind === 'blind') {
+    const pos = st.moving ? 'בתנועה…' : typeof st.position === 'number' ? (st.position >= 100 ? 'פתוח' : st.position <= 0 ? 'סגור' : `פתוח ${st.position}%`) : '–';
+    return `<div class="key blind${pend}" data-id="${esc(k.id)}">${esc(k.name)}<small>${pos}</small>
+      <div class="btns"><button data-act="open">פתיחה</button><button data-act="stop">עצירה</button><button data-act="close">סגירה</button></div></div>`;
+  }
+  if (k.kind === 'scene') return `<div class="key scene${pend}" data-id="${esc(k.id)}" data-act="run">${esc(k.name)}<small>הפעלה</small></div>`;
+  if (k.kind === 'button') return `<div class="key${pend}">${esc(k.name)}<small>כפתור</small></div>`;
+  const label = { boiler: st.on ? 'הדוד דולק' : 'הדוד כבוי', fan: st.on ? 'פועל' : 'כבוי' }[k.kind] || (st.on ? 'דולק' : 'כבוי');
+  const lvl = st.dimmable && st.on && st.level > 0 && st.level <= 100 ? ` · ${st.level}%` : '';
+  const slider = st.dimmable ? `<input type="range" min="1" max="100" value="${st.on && st.level > 0 && st.level <= 100 ? st.level : 50}" data-act="level">` : '';
+  return `<div class="key ${st.on ? 'on' : ''} tap${pend}" data-id="${esc(k.id)}" data-act="toggle">${esc(k.name)}<small>${label}${lvl}</small>${slider}</div>`;
+}
+
 function renderLights() {
-  const lights = [...S.entities.values()].filter(e => e.kind === 'light');
-  if (!lights.length) {
+  if (interacting) return;
+  const keys = [...S.entities.values()].filter(e => isKey(e));
+  if (!keys.length) {
     const v = S.entities.get('vitrea');
-    $('lights').innerHTML = `<div class="empty">התאורה והתריסים יופיעו כאן ברגע שהשרת יתחבר לבקר ה-Vitrea.<br>${v?.state?.status === 'no-credentials' ? 'הבקר עונה, וחסר רק משתמש ייעודי לאפליקציה.' : esc(v?.state?.error || '')}</div>`;
+    $('lights').innerHTML = `<div class="empty">התאורה, התריסים והתרחישים יופיעו כאן ברגע שהשרת יתחבר לבקר ה-Vitrea.<br>${v?.state?.status === 'no-credentials' ? 'הבקר עונה, וחסר רק משתמש ייעודי לאפליקציה. מזינים אותו בלשונית "הגדרות".' : esc(v?.state?.error || '')}</div>`;
     return;
   }
   const rooms = new Map();
-  for (const l of lights) { const r = l.room || 'ללא חדר'; if (!rooms.has(r)) rooms.set(r, []); rooms.get(r).push(l); }
-  $('lights').innerHTML = [...rooms.entries()].sort((a, b) => a[0].localeCompare(b[0], 'he')).map(([room, keys]) =>
-    `<div class="room"><h2>${esc(room)} · ${keys.filter(k => k.state?.on).length}/${keys.length}</h2><div class="keys">${
-      keys.sort((a, b) => a.name.localeCompare(b.name, 'he')).map(k => `<div class="key ${k.state?.on ? 'on' : ''}">${esc(k.name)}<small>${k.state?.on ? 'דולק' : 'כבוי'}${k.state?.on && k.state.level > 0 && k.state.level < 100 ? ` · ${k.state.level}%` : ''}</small></div>`).join('')
-    }</div></div>`).join('');
+  for (const l of keys) { const r = l.room || 'ללא חדר'; if (!rooms.has(r)) rooms.set(r, []); rooms.get(r).push(l); }
+  const order = ([a], [b]) => (a === 'תרחישים') - (b === 'תרחישים') || a.localeCompare(b, 'he');
+  $('lights').innerHTML = [...rooms.entries()].sort(order).map(([room, ks]) => {
+    const lit = ks.filter(k => k.kind === 'light' && k.state?.on).length;
+    return `<div class="room"><h2>${esc(room)}${lit ? ` · ${lit} דולקים` : ''}</h2><div class="keys">${
+      ks.sort((a, b) => (KIND_ORDER[a.kind] || 9) - (KIND_ORDER[b.kind] || 9) || a.name.localeCompare(b.name, 'he')).map(keyTile).join('')
+    }</div></div>`;
+  }).join('');
 }
+
+S.pending = new Set();
+async function command(entity, action, value) {
+  S.pending.add(entity); render();
+  try {
+    const r = await (await fetch('/api/command', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ entity, action, value }) })).json();
+    if (!r.ok) toast(r.error || 'הפקודה נכשלה');
+  } catch { toast('אין חיבור לשרת הבית'); }
+  S.pending.delete(entity); render();
+}
+
+function toast(msg) {
+  let t = document.getElementById('toast');
+  if (!t) { t = document.createElement('div'); t.id = 'toast'; document.body.appendChild(t); }
+  t.textContent = msg; t.className = 'show';
+  clearTimeout(toast.t); toast.t = setTimeout(() => { t.className = ''; }, 3500);
+}
+
+$('lights').addEventListener('click', e => {
+  if (e.target.matches('input[type=range]')) return;
+  const btn = e.target.closest('[data-act]');
+  const tile = e.target.closest('[data-id]');
+  if (!btn || !tile) return;
+  const id = tile.dataset.id, act = btn.dataset.act;
+  if (act === 'toggle') command(id, S.entities.get(id)?.state?.on ? 'off' : 'on');
+  else command(id, act);
+});
+$('lights').addEventListener('pointerdown', e => { if (e.target.matches('input[type=range]')) interacting = true; });
+document.addEventListener('pointerup', () => { if (interacting) { interacting = false; setTimeout(render, 300); } });
+$('lights').addEventListener('change', e => {
+  if (!e.target.matches('input[type=range]')) return;
+  const id = e.target.closest('[data-id]').dataset.id;
+  interacting = false;
+  command(id, 'level', Number(e.target.value));
+});
 
 function renderMedia() {
   $('media').innerHTML = [...S.entities.values()].filter(e => e.group === 'media').sort((a, b) => a.name.localeCompare(b.name, 'he')).map(mediaCard).join('');
@@ -141,6 +201,28 @@ function renderLog() {
     : '<div class="empty">אין אירועים עדיין.</div>';
 }
 
+function renderSetup() {
+  const v = S.entities.get('vitrea');
+  const st = v?.state || {};
+  const txt = { connected: `<span class="ok-text">מחובר</span> · ${st.rooms} חדרים · ${st.keys} מפסקים`, 'no-credentials': 'עוד לא הוגדר משתמש', 'login-failed': `<span class="bad-text">${esc(st.error)}</span>`, reconnecting: 'מתחבר מחדש…', error: esc(st.error) }[st.status] || esc(st.status || '–');
+  $('vstatus').innerHTML = `מצב: ${txt}`;
+  const local = ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname);
+  $('vform').hidden = !local;
+  if (!local) $('vres').textContent = 'את פרטי ההתחברות מזינים רק מהמחשב שעליו רץ השרת.';
+}
+
+$('vform').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const btn = $('vbtn');
+  btn.disabled = true; $('vres').textContent = 'בודק מול הבקר…';
+  try {
+    const r = await (await fetch('/api/setup/vitrea', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ user: $('vuser').value, password: $('vpass').value }) })).json();
+    $('vres').innerHTML = r.ok ? '<span class="ok-text">ההתחברות הצליחה. השרת ממפה עכשיו את החדרים והמפסקים, זה לוקח כדקה.</span>' : `<span class="bad-text">${esc(r.error || 'נכשל')}</span>`;
+    if (r.ok) $('vpass').value = '';
+  } catch { $('vres').innerHTML = '<span class="bad-text">אין חיבור לשרת הבית</span>'; }
+  btn.disabled = false;
+});
+
 let pending = false;
 function render() {
   if (pending) return;
@@ -149,7 +231,7 @@ function render() {
     pending = false;
     $('sub').textContent = S.connected ? `מעודכן · ${new Date().toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })}` : 'אין חיבור לשרת הבית · מנסה שוב…';
     $('live').classList.toggle('off', !S.connected);
-    ({ home: renderHome, lights: renderLights, media: renderMedia, net: renderNet, log: renderLog }[tab] || renderHome)();
+    ({ home: renderHome, lights: renderLights, media: renderMedia, net: renderNet, log: renderLog, setup: renderSetup }[tab] || renderHome)();
   });
 }
 
@@ -171,6 +253,6 @@ function connect() {
 }
 
 setInterval(render, 30000);   // refresh relative times
-showTab(['home', 'lights', 'media', 'net', 'log'].includes(tab) ? tab : 'home');
+showTab(['home', 'lights', 'media', 'net', 'log', 'setup'].includes(tab) ? tab : 'home');
 connect();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

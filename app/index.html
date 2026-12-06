@@ -25,6 +25,7 @@
   <button data-tab="media">מדיה</button>
   <button data-tab="net">רשת</button>
   <button data-tab="log">יומן</button>
+  <button data-tab="setup">הגדרות</button>
 </nav>
 
 <main>
@@ -40,9 +41,22 @@
     <div id="hosts" class="list"></div>
   </section>
   <section id="tab-log" class="tab"><div id="log" class="list"></div></section>
+  <section id="tab-setup" class="tab">
+    <div class="card setup">
+      <div class="h">חיבור לבקר Vitrea (תאורה ותריסים)</div>
+      <div id="vstatus" class="meta"></div>
+      <form id="vform" autocomplete="off">
+        <label>שם משתמש של האפליקציה<input id="vuser" name="vuser" autocomplete="off" required></label>
+        <label>סיסמה<input id="vpass" name="vpass" type="password" autocomplete="new-password" required></label>
+        <button type="submit" id="vbtn">בדיקה וחיבור</button>
+      </form>
+      <div id="vres" class="meta"></div>
+      <div class="meta small">הפרטים נבדקים מול הבקר ונשמרים רק במחשב הזה (config\secrets.local.json). הם לא נשלחים לשום מקום אחר ולא נשמרים בריפו. אפשר להגדיר רק מהמחשב שעליו רץ השרת.</div>
+    </div>
+  </section>
 </main>
 
-<footer class="foot">שלב 1 · קריאה בלבד · אף פקודה לא נשלחת למכשירים</footer>
+<footer class="foot">שליטה פתוחה: תאורה, תריסים ותרחישים (Vitrea) · שאר המכשירים בקריאה בלבד · כל פקודה נרשמת ביומן</footer>
 <script src="app.js"></script>
 </body>
 </html>
