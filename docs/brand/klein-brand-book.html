@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KLEIN - בית קליין</title>
+<style>
+  :root {
+    --espresso:#1B1410; --walnut:#271D17; --walnut2:#33261E; --ivory:#F6F0E4; --linen:#EAE0CF; --stone:#B9AB96;
+    --brass:#C4A265; --brass-hi:#E2C58C; --candle:#F4C98A; --bordeaux:#7A2A3A; --ink:#2A1F18;
+    --line:rgba(196,162,101,.28); --hair:rgba(196,162,101,.55);
+    --serif:"Frank Ruhl Libre","David","Times New Roman",serif;
+    --latin:"Cormorant Garamond","Garamond","Palatino Linotype","Georgia",serif;
+    --sans:"Assistant","Heebo","Segoe UI",Arial,sans-serif;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--espresso); color:var(--ivory); font-family:var(--sans); line-height:1.75; }
+  main { max-width:1060px; margin-inline:auto; padding:0 24px 100px; }
+  section { margin-block-start:84px; }
+  .eyebrow { font-family:var(--latin); font-size:13px; letter-spacing:.34em; color:var(--brass); direction:ltr; text-align:end; margin:0 0 4px; }
+  h2 { font-family:var(--serif); font-weight:500; font-size:36px; margin:0 0 10px; }
+  h2::after { content:""; display:block; width:56px; height:1px; background:var(--brass); margin-block-start:14px; }
+  p { margin:0 0 12px; max-width:700px; color:#DCD0BD; font-size:16.5px; }
+  .grid { display:grid; gap:16px; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); margin-block-start:24px; }
+  .card { background:var(--walnut); border:1px solid var(--line); border-radius:6px; padding:22px 20px; }
+  .card h3 { margin:0 0 6px; font-family:var(--serif); font-weight:500; font-size:21px; color:var(--brass-hi); }
+  .card p { font-size:15px; margin:0; }
+
+  .hero { min-height:520px; display:grid; place-items:center; text-align:center; padding:80px 20px 70px;
+          background:radial-gradient(46% 42% at 50% 40%, rgba(244,201,138,.20), transparent 72%), linear-gradient(180deg,#221912,var(--espresso)); border-block-end:1px solid var(--line); }
+  .word { font-family:var(--latin); font-size:68px; letter-spacing:.36em; font-weight:400; direction:ltr; margin:20px 0 0; padding-inline-start:.36em; color:var(--ivory); }
+  .rule { display:flex; align-items:center; justify-content:center; gap:14px; margin:10px 0 8px; color:var(--brass); font-family:var(--latin); letter-spacing:.3em; font-size:12px; direction:ltr; }
+  .rule::before, .rule::after { content:""; width:70px; height:1px; background:var(--hair); }
+  .sub { font-family:var(--serif); font-size:26px; color:var(--linen); margin:0; }
+  .hero p { margin:20px auto 0; text-align:center; }
+
+  .logos { display:flex; flex-wrap:wrap; gap:16px; margin-block-start:24px; }
+  .logo-box { flex:1 1 200px; border-radius:6px; padding:30px 16px 22px; display:grid; place-items:center; gap:10px; border:1px solid var(--line); }
+  .logo-box .w { font-family:var(--latin); direction:ltr; letter-spacing:.36em; font-size:23px; padding-inline-start:.36em; }
+  .logo-box small { font-size:13px; color:var(--stone); }
+  .app-icon { width:98px; height:98px; border-radius:23px; background:linear-gradient(155deg,#3A2A20,#1B1410); display:grid; place-items:center; border:1px solid var(--hair); box-shadow:0 16px 40px rgba(0,0,0,.5); }
+
+  .sw { border-radius:6px; overflow:hidden; border:1px solid var(--line); }
+  .sw i { display:block; height:96px; }
+  .sw div { padding:12px 14px; background:var(--walnut); font-size:14px; color:#DCD0BD; }
+  .sw b { display:block; font-family:var(--serif); font-weight:500; font-size:19px; color:var(--ivory); } .sw span { direction:ltr; display:inline-block; color:var(--stone); }
+  .people { display:flex; flex-wrap:wrap; gap:26px; margin-block-start:24px; }
+  .person { text-align:center; font-size:14.5px; color:#DCD0BD; }
+  .person i { display:grid; place-items:center; width:70px; height:70px; border-radius:50%; font-style:normal; font-family:var(--serif); font-size:28px; margin:0 auto 8px; border:1px solid var(--brass); color:var(--ivory); box-shadow:inset 0 0 0 4px var(--espresso); }
+  .person small { display:block; color:var(--stone); font-size:12.5px; }
+
+  .type { background:var(--walnut); border:1px solid var(--line); border-radius:6px; padding:32px 28px; margin-block-start:24px; }
+  .type .lat { font-family:var(--latin); direction:ltr; text-align:end; letter-spacing:.36em; font-size:28px; margin:0 0 14px; color:var(--brass-hi); }
+  .type .big { font-family:var(--serif); font-size:50px; line-height:1.2; margin:0 0 6px; color:var(--ivory); max-width:none; }
+  .type .ui { margin:0; }
+  .type small { display:block; color:var(--stone); margin-block-start:16px; font-size:13.5px; }
+
+  .voice { display:grid; gap:14px; grid-template-columns:repeat(auto-fit,minmax(290px,1fr)); margin-block-start:24px; }
+  .say { background:var(--walnut); border:1px solid var(--line); border-radius:6px; padding:20px 22px; }
+  .say span { font-size:13px; color:var(--brass); }
+  .say q { font-family:var(--serif); font-size:22px; line-height:1.4; quotes:none; display:block; margin-block-start:4px; }
+  .say s { display:block; font-size:13px; color:#8E806C; margin-block-start:8px; }
+  ul.clean { margin:16px 0 0; padding-inline-start:20px; color:#DCD0BD; } ul.clean li { margin-block-end:7px; }
+
+  /* phones */
+  .phones { display:flex; flex-wrap:wrap; gap:34px 26px; justify-content:center; margin-block-start:30px; }
+  figure { margin:0; width:288px; }
+  figcaption { text-align:center; font-size:14.5px; color:var(--stone); margin-block-start:14px; }
+  figcaption b { display:block; color:var(--ivory); font-family:var(--serif); font-size:20px; font-weight:500; }
+  .phone { height:620px; border-radius:36px; border:1px solid var(--hair); padding:20px 16px 12px; display:flex; flex-direction:column; overflow:hidden; font-size:13px; line-height:1.45;
+           background:radial-gradient(85% 42% at 50% 0%,#3B2A1E,var(--espresso) 75%); box-shadow:0 24px 60px rgba(0,0,0,.45); }
+  .phone.day { background:linear-gradient(180deg,#FBF7EE,var(--ivory)); color:var(--ink); border-color:#D5C6A8; }
+  .mono { font-family:var(--latin); direction:ltr; text-align:center; letter-spacing:.4em; font-size:11px; color:var(--brass); padding-inline-start:.4em; margin-block-end:14px; }
+  .top { display:flex; justify-content:space-between; align-items:flex-start; }
+  .hello { font-family:var(--serif); font-size:27px; line-height:1.15; }
+  .hello small { display:block; font-family:var(--sans); font-size:12.5px; color:var(--stone); margin-block-start:5px; }
+  .day .hello small, .day .lbl, .day .tab { color:#8A7A63; }
+  .me { width:36px; height:36px; border-radius:50%; display:grid; place-items:center; font-family:var(--serif); font-size:17px; border:1px solid var(--brass); flex:none; }
+  .dial { width:156px; height:156px; border-radius:50%; margin:16px auto 8px; display:grid; place-items:center; position:relative;
+          background:conic-gradient(var(--candle) 0 32%, rgba(196,162,101,.22) 32%); box-shadow:0 0 50px rgba(244,201,138,.22); }
+  .dial::before { content:""; position:absolute; inset:3px; border-radius:50%; background:#211812; }
+  .dial::after { content:""; position:absolute; inset:12px; border-radius:50%; border:1px solid var(--line); }
+  .dial div { position:relative; text-align:center; }
+  .dial b { font-family:var(--serif); font-size:46px; font-weight:400; line-height:1; display:block; color:var(--ivory); }
+  .dial span { font-size:11.5px; color:var(--stone); }
+  .lbl { font-family:var(--serif); font-size:13.5px; color:var(--brass); margin:14px 2px 7px; display:flex; align-items:center; gap:10px; }
+  .lbl::after { content:""; flex:1; height:1px; background:var(--line); }
+  .pills { display:flex; gap:7px; }
+  .pill { flex:1; text-align:center; padding:9px 2px; border-radius:4px; border:1px solid var(--line); font-family:var(--serif); font-size:14px; color:var(--linen); }
+  .pill.on { background:linear-gradient(180deg,var(--brass-hi),var(--brass)); color:#2A1F12; border-color:transparent; }
+  .day .pill { color:var(--ink); border-color:#D5C6A8; background:#FFFCF5; } .day .pill.on { background:var(--ink); color:var(--ivory); }
+  .rooms { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .room { border-radius:5px; padding:12px 13px; border:1px solid var(--line); min-height:64px; background:rgba(255,255,255,.025); }
+  .room b { display:block; font-family:var(--serif); font-size:17px; font-weight:500; } .room small { font-size:11.5px; color:var(--stone); }
+  .room.lit { background:linear-gradient(160deg,rgba(244,201,138,.26),rgba(244,201,138,.05)); border-color:rgba(244,201,138,.6); }
+  .room.lit small { color:var(--candle); }
+  .day .room { background:#FFFCF5; border-color:#DDD0B6; } .day .room small { color:#8A7A63; }
+  .day .room.lit { background:linear-gradient(160deg,#F9E3B8,#FFF8EA); border-color:var(--brass); } .day .room.lit small { color:#8A5B14; }
+  .tab { display:flex; justify-content:space-around; margin-block-start:auto; padding-block-start:11px; border-block-start:1px solid var(--line); font-size:12px; color:var(--stone); }
+  .tab b { color:var(--brass-hi); font-weight:500; font-family:var(--serif); font-size:14px; } .day .tab b { color:var(--ink); }
+  .lamp { border-radius:5px; padding:13px 14px; border:1px solid var(--line); position:relative; overflow:hidden; margin-block-end:8px; display:flex; justify-content:space-between; align-items:center; background:rgba(255,255,255,.025); }
+  .lamp > * { position:relative; }
+  .lamp::before { content:""; position:absolute; inset-block:0; inset-inline-start:0; width:var(--v,0%); background:linear-gradient(90deg,rgba(244,201,138,.10),rgba(244,201,138,.34)); }
+  .lamp b { font-family:var(--serif); font-size:16.5px; font-weight:500; display:block; } .lamp small { font-size:11.5px; color:var(--stone); }
+  .lamp.lit { border-color:rgba(244,201,138,.6); } .lamp.lit small { color:var(--candle); }
+  .lamp em { font-style:normal; font-family:var(--latin); font-size:24px; color:var(--ivory); }
+  .pad { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; direction:ltr; }
+  .pad div { border-radius:5px; padding:13px 2px; text-align:center; border:1px solid var(--line); font-size:12.5px; color:var(--linen); }
+  .pad .ok { background:linear-gradient(180deg,var(--brass-hi),var(--brass)); color:#2A1F12; border-color:transparent; font-weight:600; }
+  .now { border-radius:5px; padding:15px; border:1px solid var(--hair); margin-block:14px 10px; background:linear-gradient(150deg,rgba(196,162,101,.18),rgba(196,162,101,.04)); }
+  .now b { font-family:var(--serif); font-size:21px; font-weight:500; display:block; } .now small { color:var(--stone); font-size:12px; }
+  .ghost { flex:none; border:1px solid var(--line); border-radius:4px; padding:7px 12px; font-family:var(--serif); font-size:13px; color:var(--linen); }
+</style>
+</head>
+<body>
+
+<div class="hero">
+  <div>
+    <svg width="104" height="104" viewBox="0 0 100 100" aria-label="סמל בית קליין">
+      <circle cx="50" cy="50" r="46" fill="none" stroke="#C4A265" stroke-width="1"/>
+      <circle cx="50" cy="50" r="41" fill="none" stroke="#C4A265" stroke-width=".5"/>
+      <text x="50" y="66" text-anchor="middle" font-family="Cormorant Garamond, Garamond, Palatino Linotype, Georgia, serif" font-size="50" fill="#F6F0E4">K</text>
+      <circle cx="50" cy="14.5" r="2.2" fill="#F4C98A"/>
+    </svg>
+    <div class="word">KLEIN</div>
+    <div class="rule">MAISON</div>
+    <div class="sub">בית קליין</div>
+    <p>כיוון קלאסי, יוקרתי וחם. כמו בית מלון קטן ואהוב או בית משפחה עם היסטוריה: עץ כהה, פליז, נייר שנהב ואור נרות.</p>
+  </div>
+</div>
+
+<main>
+
+<section>
+  <p class="eyebrow">I · THE IDEA</p>
+  <h2>הרעיון: בית עם שם על הדלת</h2>
+  <p>יוקרה אמיתית היא שקטה. היא לא מהבהבת ולא מתאמצת להרשים. KLEIN מרגיש כמו לוחית פליז ליד דלת הכניסה, כמו תפריט של מסעדה ותיקה, כמו שעון טוב: מעט פרטים, כל אחד מהם מדויק.</p>
+  <p>האור נשאר לב העניין, אבל עכשיו הוא אור נרות. חדר דולק מקבל זוהר חם ועדין, וחדר כבוי נשאר עץ כהה ושקט.</p>
+  <div class="grid">
+    <div class="card"><h3>קלאסי</h3><p>אותיות עם תגים, קווים דקים של פליז, פרופורציות רגועות. עיצוב שלא יתיישן בעוד עשר שנים.</p></div>
+    <div class="card"><h3>חם</h3><p>חומים עמוקים ושנהב במקום שחור ולבן. שום כחול קר, שום ניאון.</p></div>
+    <div class="card"><h3>מדויק</h3><p>כמו לוח של שעון: כל קו במקומו, הרבה אוויר, ושום דבר מיותר על המסך.</p></div>
+    <div class="card"><h3>משפחתי</h3><p>הבית פונה לכל אחד בשמו, באדיבות ובחום, כמו מארח טוב.</p></div>
+  </div>
+</section>
+
+<section>
+  <p class="eyebrow">II · THE MONOGRAM</p>
+  <h2>המונוגרמה</h2>
+  <p>האות K בתוך טבעת כפולה דקה, כמו חותם או לוחית כניסה. בראש הטבעת נקודת אור אחת: הנר שדולק בבית.</p>
+  <div class="logos">
+    <div class="logo-box" style="background:var(--espresso)">
+      <svg width="78" height="78" viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="none" stroke="#C4A265" stroke-width="1"/><circle cx="50" cy="50" r="41" fill="none" stroke="#C4A265" stroke-width=".5"/><text x="50" y="66" text-anchor="middle" font-family="Cormorant Garamond, Garamond, Palatino Linotype, Georgia, serif" font-size="50" fill="#F6F0E4">K</text><circle cx="50" cy="14.5" r="2.2" fill="#F4C98A"/></svg>
+      <div class="w">KLEIN</div><small>ערב</small>
+    </div>
+    <div class="logo-box" style="background:var(--ivory); color:var(--ink); border-color:transparent">
+      <svg width="78" height="78" viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="none" stroke="#A8853F" stroke-width="1"/><circle cx="50" cy="50" r="41" fill="none" stroke="#A8853F" stroke-width=".5"/><text x="50" y="66" text-anchor="middle" font-family="Cormorant Garamond, Garamond, Palatino Linotype, Georgia, serif" font-size="50" fill="#2A1F18">K</text><circle cx="50" cy="14.5" r="2.2" fill="#C4882A"/></svg>
+      <div class="w">KLEIN</div><small style="color:#8A7A63">יום</small>
+    </div>
+    <div class="logo-box" style="background:var(--bordeaux)">
+      <svg width="78" height="78" viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="none" stroke="#E2C58C" stroke-width="1"/><circle cx="50" cy="50" r="41" fill="none" stroke="#E2C58C" stroke-width=".5"/><text x="50" y="66" text-anchor="middle" font-family="Cormorant Garamond, Garamond, Palatino Linotype, Georgia, serif" font-size="50" fill="#F6F0E4">K</text><circle cx="50" cy="14.5" r="2.2" fill="#F4C98A"/></svg>
+      <div class="w">KLEIN</div><small style="color:#E9C9CF">בורדו, לרגעים מיוחדים</small>
+    </div>
+    <div class="logo-box" style="background:var(--walnut)">
+      <div class="app-icon"><svg width="70" height="70" viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="none" stroke="#C4A265" stroke-width="1.4"/><text x="50" y="67" text-anchor="middle" font-family="Cormorant Garamond, Garamond, Palatino Linotype, Georgia, serif" font-size="54" fill="#F6F0E4">K</text><circle cx="50" cy="4.5" r="3" fill="#F4C98A"/></svg></div>
+      <small>האייקון על מסך הבית בטלפון</small>
+    </div>
+  </div>
+</section>
+
+<section>
+  <p class="eyebrow">III · PALETTE</p>
+  <h2>חומרים וצבעים</h2>
+  <p>הפלטה לקוחה מחומרים של בית: אגוז, אספרסו, פשתן, פליז ושעווה. הזוהר של הנר שמור רק למה שדולק, כדי שתמיד יהיה ברור מה פועל.</p>
+  <div class="grid">
+    <div class="sw"><i style="background:var(--espresso)"></i><div><b>אספרסו</b><span>#1B1410</span> · רקע הערב</div></div>
+    <div class="sw"><i style="background:var(--walnut2)"></i><div><b>אגוז</b><span>#33261E</span> · משטחים וכרטיסים</div></div>
+    <div class="sw"><i style="background:var(--ivory)"></i><div><b>שנהב</b><span>#F6F0E4</span> · רקע היום והטקסט</div></div>
+    <div class="sw"><i style="background:var(--brass)"></i><div><b>פליז</b><span>#C4A265</span> · קווים, סמל, כפתור ראשי</div></div>
+    <div class="sw"><i style="background:var(--candle)"></i><div><b>אור נר</b><span>#F4C98A</span> · רק למה שדולק</div></div>
+    <div class="sw"><i style="background:var(--bordeaux)"></i><div><b>בורדו</b><span>#7A2A3A</span> · התראות ורגעים מיוחדים</div></div>
+  </div>
+  <h2 style="margin-block-start:56px; font-size:28px">החותם האישי</h2>
+  <p>לכל אחד מהחמישה מונוגרמה משלו בטבעת פליז, עם גוון עמוק ומעודן שהוא בוחר. היא מופיעה במסך שלו וביומן הבית.</p>
+  <div class="people">
+    <div class="person"><i style="background:#7C4A55">מ</i>מיה</div>
+    <div class="person"><i style="background:#3F5568">א</i>אייל</div>
+    <div class="person"><i style="background:#4F5B45">ד</i>דניאל<small>18</small></div>
+    <div class="person"><i style="background:#8A5A3C">א</i>אמה<small>16</small></div>
+    <div class="person"><i style="background:#5B4B6E">ק</i>קאי<small>14</small></div>
+  </div>
+</section>
+
+<section>
+  <p class="eyebrow">IV · TYPOGRAPHY</p>
+  <h2>טיפוגרפיה</h2>
+  <p>האות היא עיקר היוקרה כאן. עברית בסריף קלאסי, לטינית בסריף דק ומרווח, ואות נקייה וקטנה רק לפרטים.</p>
+  <div class="type">
+    <p class="lat">KLEIN · MAISON</p>
+    <p class="big">ערב טוב, מיה</p>
+    <p class="ui">שבעה אורות דולקים · הדוד כבוי · תריסי הסלון סגורים</p>
+    <small>ההמלצה: Frank Ruhl Libre לעברית, Cormorant Garamond ללטינית ולמספרים, Assistant לטקסט קטן. שלושתם גופנים חופשיים שיישבו על השרת שלנו. במסמך הזה מוצגים גופני המחשב הקרובים אליהם, כך שהמראה הסופי יהיה מעודן יותר.</small>
+  </div>
+</section>
+
+<section>
+  <p class="eyebrow">V · SCREENS</p>
+  <h2>המסכים</h2>
+  <p>שרטוטים של הכיוון. חלק מהשמות והמספרים להמחשה.</p>
+  <div class="phones">
+    <figure>
+      <div class="phone">
+        <div class="mono">KLEIN</div>
+        <div class="top"><div class="hello">ערב טוב, מיה<small>הבית מואר ושקט</small></div><div class="me" style="background:#7C4A55">מ</div></div>
+        <div class="dial"><div><b>7</b><span>אורות דולקים</span></div></div>
+        <div class="lbl">רגעים</div>
+        <div class="pills"><div class="pill on">ערב</div><div class="pill">ארוחה</div><div class="pill">סרט</div><div class="pill">לילה</div></div>
+        <div class="lbl">הבית</div>
+        <div class="rooms">
+          <div class="room lit"><b>סלון</b><small>3 דולקים</small></div>
+          <div class="room lit"><b>מטבח</b><small>2 דולקים</small></div>
+          <div class="room"><b>הורים</b><small>שקט</small></div>
+          <div class="room lit"><b>גינה</b><small>2 דולקים</small></div>
+        </div>
+        <div class="tab"><b>בית</b><span>חדרים</span><span>מדיה</span><span>משפחה</span></div>
+      </div>
+      <figcaption><b>הבית בערב</b>לוח השעון מראה כמה מהבית מואר</figcaption>
+    </figure>
+
+    <figure>
+      <div class="phone">
+        <div class="mono">KLEIN</div>
+        <div class="top"><div class="hello">מטבח<small>2 דולקים מתוך 4</small></div><div class="ghost">כבה חדר</div></div>
+        <div class="lbl">אור</div>
+        <div class="lamp lit" style="--v:80%"><div><b>ספוטים מטבח</b><small>אייל הדליק · 19:40</small></div><em>80</em></div>
+        <div class="lamp lit" style="--v:35%"><div><b>ספוטים פינת אוכל</b><small>עמום</small></div><em>35</em></div>
+        <div class="lamp"><div><b>ספוטים מבואה</b><small>כבוי</small></div><em style="color:#6E6252">-</em></div>
+        <div class="lamp"><div><b>שנדליר פינת אוכל</b><small>כבוי</small></div><em style="color:#6E6252">-</em></div>
+        <div class="lbl">רגעים בחדר</div>
+        <div class="pills"><div class="pill">בישול</div><div class="pill">ארוחה</div><div class="pill">עמום</div></div>
+        <div class="tab"><span>בית</span><b>חדרים</b><span>מדיה</span><span>משפחה</span></div>
+      </div>
+      <figcaption><b>חדר</b>גוררים על הכרטיס כדי לעמעם, נוגעים כדי להדליק</figcaption>
+    </figure>
+
+    <figure>
+      <div class="phone">
+        <div class="mono">KLEIN</div>
+        <div class="top"><div class="hello">סלון<small>טלוויזיה ורסיבר דולקים</small></div><div class="ghost">סיימנו</div></div>
+        <div class="now"><b>רואים טלוויזיה</b><small>השמע דרך הרסיבר</small></div>
+        <div class="pills"><div class="pill on">טלוויזיה</div><div class="pill">סטרימר</div><div class="pill">מוזיקה</div></div>
+        <div class="lamp lit" style="--v:42%; margin-block-start:10px"><div><b>עוצמה</b><small>גוררים לשינוי</small></div><em>42</em></div>
+        <div class="pad">
+          <div>בית</div><div>▲</div><div>חזרה</div>
+          <div>◀</div><div class="ok">אישור</div><div>▶</div>
+          <div>השתק</div><div>▼</div><div>מקורות</div>
+        </div>
+        <div class="tab"><span>בית</span><span>חדרים</span><b>מדיה</b><span>משפחה</span></div>
+      </div>
+      <figcaption><b>מדיה</b>בוחרים מה רוצים לעשות, והבית מפעיל את המכשירים הנכונים</figcaption>
+    </figure>
+
+    <figure>
+      <div class="phone">
+        <div class="mono">KLEIN</div>
+        <div class="top"><div class="hello">ערב טוב, אמה<small>החדר שלך</small></div><div class="me" style="background:#8A5A3C">א</div></div>
+        <div class="lbl">החדר שלי</div>
+        <div class="lamp lit" style="--v:60%"><div><b>אור</b><small>דולק</small></div><em>60</em></div>
+        <div class="lamp"><div><b>תריס דרום</b><small>סגור</small></div><em style="font-size:15px;color:var(--stone)">▲ ▼</em></div>
+        <div class="lamp"><div><b>מזגן</b><small>כבוי</small></div><em style="color:#6E6252">-</em></div>
+        <div class="lbl">רגעים</div>
+        <div class="pills"><div class="pill">לימודים</div><div class="pill">מנוחה</div><div class="pill">לילה</div></div>
+        <div class="lbl">הבית</div>
+        <div class="rooms">
+          <div class="room lit"><b>סלון</b><small>3 דולקים</small></div>
+          <div class="room"><b>מטבח</b><small>שקט</small></div>
+        </div>
+        <div class="tab"><b>שלי</b><span>הבית</span><span>מדיה</span></div>
+      </div>
+      <figcaption><b>המסך של אמה</b>אותה שפה בוגרת, עם החדר שלה בראש</figcaption>
+    </figure>
+
+    <figure>
+      <div class="phone day">
+        <div class="mono" style="color:#A8853F">KLEIN</div>
+        <div class="top"><div class="hello">בוקר טוב, אייל<small>הבית התעורר · 2 אורות דולקים</small></div><div class="me" style="background:#3F5568;color:#F6F0E4">א</div></div>
+        <div class="lbl">רגעים</div>
+        <div class="pills"><div class="pill on">בוקר</div><div class="pill">יוצאים</div><div class="pill">חוזרים</div></div>
+        <div class="lbl">הבית</div>
+        <div class="rooms">
+          <div class="room lit"><b>מטבח</b><small>2 דולקים</small></div>
+          <div class="room"><b>סלון</b><small>תריסים פתוחים</small></div>
+          <div class="room"><b>הורים</b><small>שקט</small></div>
+          <div class="room"><b>ילדים</b><small>שקט</small></div>
+          <div class="room"><b>גינה ובריכה</b><small>שקט</small></div>
+          <div class="room"><b>דוד</b><small>כבוי</small></div>
+        </div>
+        <div class="tab"><b>בית</b><span>חדרים</span><span>מדיה</span><span>משפחה</span></div>
+      </div>
+      <figcaption><b>הבית ביום</b>שנהב ודיו חום, כמו נייר מכתבים טוב</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section>
+  <p class="eyebrow">VI · VOICE</p>
+  <h2>הקול של הבית</h2>
+  <p>הבית מדבר כמו מארח טוב: אדיב, חם, בטוח בעצמו וקצר. בלי סימני קריאה, בלי סלנג ובלי מונחים טכניים.</p>
+  <div class="voice">
+    <div class="say"><span>פתיחה בערב</span><q>ערב טוב, מיה. הבית מואר ושקט.</q></div>
+    <div class="say"><span>אחרי "לילה"</span><q>לילה טוב. כיביתי תשעה אורות, והדוד כבוי.</q><s>במקום: "התרחיש בוצע בהצלחה"</s></div>
+    <div class="say"><span>כשמשהו לא עובד</span><q>אין לי כרגע קשר לבקר התאורה. מתגי הקיר פועלים כרגיל.</q><s>במקום: "שגיאת חיבור"</s></div>
+    <div class="say"><span>לפני פעולה גדולה</span><q>לכבות את כל הבית? ארבעה עשר אורות דולקים.</q></div>
+    <div class="say"><span>התראה</span><q>הדוד דולק כבר שעתיים. לכבות אותו?</q></div>
+    <div class="say"><span>ביומן הבית</span><q>קאי כיבתה את האור בחדרה, 21:42.</q></div>
+  </div>
+  <ul class="clean">
+    <li>"רגעים" במקום "תרחישים": בוקר, ערב, ארוחה, סרט, לילה, יוצאים, חוזרים.</li>
+    <li>"משפחה" במקום "ניהול": שם נמצאים בני הבית, ההרשאות ומצב המערכת.</li>
+    <li>"שקט" במקום "כבוי" לחדר שלם.</li>
+  </ul>
+</section>
+
+<section>
+  <p class="eyebrow">VII · DETAILS</p>
+  <h2>הפרטים שעושים יוקרה</h2>
+  <div class="grid">
+    <div class="card"><h3>אור שנדלק לאט</h3><p>כרטיס שנדלק מתמלא בזוהר בהדרגה, כמו נר שנתפס. שום דבר לא קופץ או מהבהב.</p></div>
+    <div class="card"><h3>קו פליז דק</h3><p>מסגרות בעובי שערה במקום צללים כבדים וכפתורים מנופחים. פינות כמעט ישרות.</p></div>
+    <div class="card"><h3>לוח השעון</h3><p>במסך הבית טבעת דקה כמו לוח של שעון. היא מתמלאת באור ככל שיותר מהבית מואר.</p></div>
+    <div class="card"><h3>מגע שמרגישים</h3><p>רטט קצר ועדין כשהבית אישר פקודה. צליל אחד ורך ל"לילה" ול"יוצאים", ואפשר לכבות אותו.</p></div>
+    <div class="card"><h3>ערב ויום</h3><p>בערב אספרסו ואור נרות, ביום שנהב ודיו חום. המעבר נעשה לבד לפי השקיעה.</p></div>
+    <div class="card"><h3>מסך על הקיר</h3><p>אותה אפליקציה במצב תצוגה לטאבלט: שעון קלאסי, המונוגרמה, ולוח האור של הבית.</p></div>
+  </div>
+  <ul class="clean">
+    <li>הזוהר של הנר מסמן רק דבר שדולק או פועל. הוא אף פעם לא קישוט.</li>
+    <li>בורדו מופיע רק כשמשהו דורש תשומת לב.</li>
+    <li>לא יותר משש פעולות במסך בלי גלילה, והכל עובד ביד אחת.</li>
+    <li>שמות החדרים והאורות הם השמות שהמשפחה משתמשת בהם.</li>
+  </ul>
+</section>
+
+</main>
+</body>
+</html>

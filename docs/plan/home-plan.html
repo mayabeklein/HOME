@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>הבית שלנו - תוכנית מלאה</title>
+<style>
+  :root { --bg:#0f1115; --card:#181b22; --card2:#1f232c; --line:#2a2f3a; --text:#e8eaf0; --dim:#8b93a5; --ok:#3ecf8e; --warn:#f5b942; --bad:#f2555a; --accent:#6aa8ff; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family: "Segoe UI", Arial, "Noto Sans Hebrew", sans-serif; line-height:1.65; }
+  main { max-width: 1060px; margin-inline:auto; padding: 32px 20px 80px; }
+  h1 { font-size: 30px; margin: 0 0 6px; }
+  h2 { font-size: 22px; margin: 48px 0 12px; padding-block-end: 8px; border-block-end: 1px solid var(--line); }
+  h3 { font-size: 16px; margin: 0 0 6px; }
+  p { margin: 0 0 12px; }
+  .dim { color: var(--dim); }
+  .lead { font-size: 17px; max-width: 760px; }
+  .grid { display:grid; gap:14px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; }
+  .card p:last-child, .card ul:last-child { margin-block-end:0; }
+  ul { margin:0 0 12px; padding-inline-start: 20px; }
+  li { margin-block-end: 4px; }
+  .tag { display:inline-block; font-size:12px; padding:2px 9px; border-radius:99px; border:1px solid var(--line); color:var(--dim); margin-inline-end:6px; }
+  .tag.ok { color:var(--ok); border-color:#245c45; } .tag.warn { color:var(--warn); border-color:#6b5320; } .tag.bad { color:var(--bad); border-color:#6b2a2d; }
+  table { width:100%; border-collapse:collapse; font-size:14.5px; background:var(--card); border-radius:12px; overflow:hidden; }
+  th, td { text-align:start; padding:10px 12px; border-block-end:1px solid var(--line); vertical-align:top; }
+  th { color:var(--dim); font-weight:600; background:var(--card2); }
+  tr:last-child td { border-block-end:0; }
+  .scroll { overflow-x:auto; }
+
+  /* phone mockups */
+  .phones { display:flex; flex-wrap:wrap; gap:26px 22px; justify-content:center; margin-block:18px; }
+  figure { margin:0; width:264px; }
+  figcaption { margin-block-start:10px; font-size:14px; color:var(--dim); text-align:center; }
+  figcaption b { color:var(--text); display:block; font-size:15px; }
+  .phone { background:#0b0d11; border:2px solid #333a48; border-radius:30px; padding:12px 10px 10px; height:590px; display:flex; flex-direction:column; overflow:hidden; font-size:13px; line-height:1.4; }
+  .bar { display:flex; justify-content:space-between; align-items:center; padding:2px 6px 10px; }
+  .bar .t { font-size:17px; font-weight:700; }
+  .bar .s { font-size:11px; color:var(--dim); }
+  .av { width:28px; height:28px; border-radius:50%; background:var(--accent); color:#0b0d11; font-weight:700; display:grid; place-items:center; font-size:13px; }
+  .body { flex:1; overflow:hidden; display:flex; flex-direction:column; gap:8px; }
+  .lbl { font-size:11px; color:var(--dim); margin:4px 4px 0; }
+  .chips { display:flex; gap:6px; }
+  .chip { flex:1; background:var(--card2); border:1px solid var(--line); border-radius:10px; padding:9px 4px; text-align:center; font-size:12px; }
+  .chip.on { background:#1c2b45; border-color:var(--accent); color:#cfe1ff; }
+  .row { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:9px 10px; display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .row small { display:block; color:var(--dim); font-size:11px; }
+  .sw { width:34px; height:20px; border-radius:99px; background:#39404e; position:relative; flex:none; }
+  .sw::after { content:""; position:absolute; inset-block-start:2px; inset-inline-end:2px; width:16px; height:16px; border-radius:50%; background:#aab1c0; }
+  .sw.on { background:var(--ok); } .sw.on::after { inset-inline-end:auto; inset-inline-start:2px; background:#fff; }
+  .sl { height:6px; border-radius:99px; background:#39404e; margin-block-start:7px; position:relative; }
+  .sl i { position:absolute; inset-block:0; inset-inline-start:0; border-radius:99px; background:var(--accent); }
+  .col { flex:1; min-width:0; }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  .tile { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:9px; }
+  .tile small { color:var(--dim); font-size:11px; display:block; }
+  .tile.on { border-color:#245c45; } .tile.on small { color:var(--ok); }
+  .btns { direction:ltr; display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+  .btn { background:var(--card2); border:1px solid var(--line); border-radius:10px; padding:10px 2px; text-align:center; font-size:12px; }
+  .btn.p { background:#1c2b45; border-color:var(--accent); }
+  .nav { display:flex; justify-content:space-around; border-block-start:1px solid var(--line); padding-block-start:8px; margin-block-start:8px; font-size:11px; color:var(--dim); }
+  .nav b { color:var(--accent); font-weight:600; }
+  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--ok); margin-inline-end:6px; }
+  .dot.w { background:var(--warn); } .dot.b { background:var(--bad); }
+  .steps { counter-reset: s; display:grid; gap:12px; }
+  .step { counter-increment:s; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px 14px 16px; display:grid; grid-template-columns:auto 1fr; gap:4px 14px; }
+  .step::before { content: counter(s); grid-row: span 3; width:34px; height:34px; border-radius:50%; background:#1c2b45; border:1px solid var(--accent); display:grid; place-items:center; font-weight:700; }
+  .step p { margin:0; } .step .done { color:var(--dim); font-size:14px; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>הבית שלנו - תוכנית מלאה</h1>
+<p class="lead">אפליקציה אחת שמחליפה את RTI, את אפליקציית Vitrea ואת השלטים. היא שלנו מקצה לקצה: רצה על מחשב בבית, בלי ענן, בלי מתקין ובלי ספק.</p>
+<p class="dim">עודכן 6.12.2026. המסכים כאן הם שרטוט של הכיוון, לא עיצוב סופי.</p>
+
+<h2>העקרונות</h2>
+<div class="grid">
+  <div class="card"><h3>אמין קודם</h3><p>מתגי הקיר תמיד עובדים. האפליקציה מוסיפה שליטה ולא מחליפה את הבסיס. השרת קם לבד אחרי הפסקת חשמל.</p></div>
+  <div class="card"><h3>רק שלנו</h3><p>השרת בבית הוא המוח היחיד. שום פקודה לא עוברת דרך שירות חיצוני. הקוד והתיעוד אצלנו.</p></div>
+  <div class="card"><h3>אמת על המסך</h3><p>האפליקציה מציגה את המצב האמיתי, גם כשמדליקים במתג הקיר, ואומרת בבירור כשמשהו לא מחובר.</p></div>
+  <div class="card"><h3>פשוט לכל גיל</h3><p>כל אחד רואה רק את מה שהוא צריך. לחיצה אחת לפעולות היומיומיות. עברית מלאה.</p></div>
+</div>
+
+<h2>איפה אנחנו היום</h2>
+<div class="scroll"><table>
+  <tr><th>נושא</th><th>מצב</th><th>פירוט</th></tr>
+  <tr><td>מפת הבית</td><td><span class="tag ok">קיים</span></td><td>21 חדרים, 69 מפסקים, 82 תרחישים, עם השמות בעברית.</td></tr>
+  <tr><td>שליטה בתאורה, דימרים ותריסים</td><td><span class="tag warn">מושבת זמנית</span></td><td>עבד מלא. כרגע המשתמש בבקר נעול אחרי יותר מדי ניסיונות כניסה, וממתינים שישתחרר.</td></tr>
+  <tr><td>RTI</td><td><span class="tag ok">מנותק</span></td><td>כבל הרשת נשלף. מה שהוא הפעיל (כנראה טלוויזיות ורסיברים) לא עובד דרכו כרגע.</td></tr>
+  <tr><td>טלוויזיות ורסיברים</td><td><span class="tag warn">ניטור בלבד</span></td><td>השרת רואה אם הם מחוברים, אבל עדיין לא שולט בהם.</td></tr>
+  <tr><td>טלפונים</td><td><span class="tag bad">לא קיים</span></td><td>האפליקציה נפתחת רק במחשב עצמו. אין משתמשים ואין הרשאות.</td></tr>
+  <tr><td>חיבור השרת</td><td><span class="tag warn">Wi-Fi</span></td><td>מחשב ה-Dell מחובר אלחוטית בלבד. זו נקודת הכשל הגדולה ביותר.</td></tr>
+</table></div>
+
+<h2>המסכים - הורים</h2>
+<div class="phones">
+  <figure>
+    <div class="phone">
+      <div class="bar"><div><div class="t">ערב טוב, מיה</div><div class="s"><span class="dot"></span>הכל מחובר · 7 אורות דולקים</div></div><div class="av">מ</div></div>
+      <div class="body">
+        <div class="lbl">תרחישים</div>
+        <div class="chips"><div class="chip on">ערב</div><div class="chip">סרט</div><div class="chip">לילה טוב</div><div class="chip">יוצאים</div></div>
+        <div class="lbl">מועדפים</div>
+        <div class="row"><div class="col">ספוטים סלון<div class="sl"><i style="width:60%"></i></div></div><div class="sw on"></div></div>
+        <div class="row"><div class="col">שנדליר פינת אוכל</div><div class="sw"></div></div>
+        <div class="row"><div class="col">דוד<small>כבוי · הדלקה ל-40 דקות</small></div><div class="sw"></div></div>
+        <div class="lbl">חדרים</div>
+        <div class="two">
+          <div class="tile on">סלון<small>3 דולקים</small></div>
+          <div class="tile on">מטבח<small>2 דולקים</small></div>
+          <div class="tile">הורים<small>כבוי</small></div>
+          <div class="tile on">חוץ וגינה<small>2 דולקים</small></div>
+        </div>
+      </div>
+      <div class="nav"><b>בית</b><span>חדרים</span><span>מדיה</span><span>ניהול</span></div>
+    </div>
+    <figcaption><b>מסך הבית</b>מצב הבית במבט אחד, תרחישים ומועדפים אישיים</figcaption>
+  </figure>
+
+  <figure>
+    <div class="phone">
+      <div class="bar"><div><div class="t">מטבח ופינת אוכל</div><div class="s">2 דולקים מתוך 4</div></div><div class="s">כבה הכל</div></div>
+      <div class="body">
+        <div class="lbl">תאורה</div>
+        <div class="row"><div class="col">מטבח ספוטים<small>80%</small><div class="sl"><i style="width:80%"></i></div></div><div class="sw on"></div></div>
+        <div class="row"><div class="col">פינת אוכל ספוטים<small>35%</small><div class="sl"><i style="width:35%"></i></div></div><div class="sw on"></div></div>
+        <div class="row"><div class="col">מטבח מבואה ספוטים</div><div class="sw"></div></div>
+        <div class="row"><div class="col">שנדליר פינת אוכל</div><div class="sw"></div></div>
+        <div class="lbl">תריסים</div>
+        <div class="row"><div class="col">תריס מטבח<small>פתוח 70%</small></div><div class="chips" style="flex:none"><div class="chip">▲</div><div class="chip">■</div><div class="chip">▼</div></div></div>
+      </div>
+      <div class="nav"><span>בית</span><b>חדרים</b><span>מדיה</span><span>ניהול</span></div>
+    </div>
+    <figcaption><b>מסך חדר</b>כל מה שבחדר, מקובץ לפי סוג, עם מצב אמיתי</figcaption>
+  </figure>
+
+  <figure>
+    <div class="phone">
+      <div class="bar"><div><div class="t">סלון - מדיה</div><div class="s"><span class="dot"></span>טלוויזיה דולקת · רסיבר דולק</div></div><div class="s">כבה הכל</div></div>
+      <div class="body">
+        <div class="lbl">מה רואים</div>
+        <div class="chips"><div class="chip on">טלוויזיה</div><div class="chip">סטרימר</div><div class="chip">מוזיקה</div></div>
+        <div class="row"><div class="col">עוצמה<small>רסיבר Marantz · 42</small><div class="sl"><i style="width:42%"></i></div></div><div class="chip" style="flex:none;padding-inline:10px">השתק</div></div>
+        <div class="lbl">שלט</div>
+        <div class="btns">
+          <div class="btn">בית</div><div class="btn">▲</div><div class="btn">חזרה</div>
+          <div class="btn">◀</div><div class="btn p">אישור</div><div class="btn">▶</div>
+          <div class="btn">ערוץ -</div><div class="btn">▼</div><div class="btn">ערוץ +</div>
+        </div>
+        <div class="lbl">אזורי שמע</div>
+        <div class="row"><div class="col">מרפסת<small>כבוי</small></div><div class="sw"></div></div>
+      </div>
+      <div class="nav"><span>בית</span><span>חדרים</span><b>מדיה</b><span>ניהול</span></div>
+    </div>
+    <figcaption><b>מסך מדיה</b>בוחרים מה לראות, והאפליקציה מדליקה ומכוונת את המכשירים הנכונים</figcaption>
+  </figure>
+</div>
+
+<h2>המסכים - ילדים וניהול</h2>
+<div class="phones">
+  <figure>
+    <div class="phone">
+      <div class="bar"><div><div class="t">היי דניאל</div><div class="s">החדר שלי</div></div><div class="av" style="background:var(--ok)">ד</div></div>
+      <div class="body">
+        <div class="row"><div class="col">מאור דניאל</div><div class="sw on"></div></div>
+        <div class="row"><div class="col">מקלחת דניאל</div><div class="sw"></div></div>
+        <div class="row"><div class="col">תריס<small>סגור</small></div><div class="chips" style="flex:none"><div class="chip">▲</div><div class="chip">■</div><div class="chip">▼</div></div></div>
+        <div class="lbl">הבית</div>
+        <div class="two">
+          <div class="tile on">סלון<small>3 דולקים</small></div>
+          <div class="tile">מטבח<small>כבוי</small></div>
+          <div class="tile">מדרגות<small>כבוי</small></div>
+          <div class="tile">מדיה סלון<small>כבוי</small></div>
+        </div>
+        <div class="lbl">תרחישים</div>
+        <div class="chips"><div class="chip">סרט</div><div class="chip">לילה טוב</div></div>
+      </div>
+      <div class="nav"><b>שלי</b><span>הבית</span><span>מדיה</span></div>
+    </div>
+    <figcaption><b>מסך של ילד</b>החדר שלו למעלה. מה שלא מורשה פשוט לא מופיע</figcaption>
+  </figure>
+
+  <figure>
+    <div class="phone">
+      <div class="bar"><div><div class="t">הרשאות - קאי</div><div class="s">טלפון אחד מצומד</div></div><div class="s">העתק מדניאל</div></div>
+      <div class="body">
+        <div class="lbl">חדרים</div>
+        <div class="row"><div class="col">חדר קאי</div><div class="sw on"></div></div>
+        <div class="row"><div class="col">סלון, מטבח, מדרגות<small>אזורים משותפים</small></div><div class="sw on"></div></div>
+        <div class="row"><div class="col">חוץ וגינה<small>פתוח עד 23:00 הערב</small></div><div class="sw on"></div></div>
+        <div class="row"><div class="col">חדר הורים</div><div class="sw"></div></div>
+        <div class="lbl">סוגים</div>
+        <div class="row"><div class="col">דוד וחימום</div><div class="sw"></div></div>
+        <div class="row"><div class="col">טלוויזיות ורסיברים<small>סלון בלבד</small></div><div class="sw on"></div></div>
+        <div class="lbl">שעות שקט</div>
+        <div class="row"><div class="col">אחרי 21:30 רק החדר שלו</div><div class="sw on"></div></div>
+      </div>
+      <div class="nav"><span>בית</span><span>חדרים</span><span>מדיה</span><b>ניהול</b></div>
+    </div>
+    <figcaption><b>ניהול הרשאות</b>מתג לכל חדר, סוג או פריט. השינוי מגיע לטלפון של הילד תוך שניות</figcaption>
+  </figure>
+
+  <figure>
+    <div class="phone">
+      <div class="bar"><div><div class="t">מצב המערכת</div><div class="s">השרת פועל 12 ימים</div></div><div class="s">גיבוי: אתמול</div></div>
+      <div class="body">
+        <div class="row"><div class="col"><span class="dot"></span>בקר תאורה ותריסים<small>מחובר · 69 מפסקים</small></div></div>
+        <div class="row"><div class="col"><span class="dot"></span>טלוויזיה סלון<small>מחוברת</small></div></div>
+        <div class="row"><div class="col"><span class="dot w"></span>רסיבר מרפסת<small>לא עונה מאז 14:20</small></div></div>
+        <div class="row"><div class="col"><span class="dot"></span>אינטרנט ורשת<small>תקין</small></div></div>
+        <div class="lbl">פעולות אחרונות</div>
+        <div class="row"><div class="col">קאי כיבה את מאור קאי<small>21:42</small></div></div>
+        <div class="row"><div class="col">אייל הפעיל "לילה טוב"<small>21:15</small></div></div>
+        <div class="row"><div class="col">תזמון: תאורת גינה נדלקה<small>17:03 · שקיעה</small></div></div>
+      </div>
+      <div class="nav"><span>בית</span><span>חדרים</span><span>מדיה</span><b>ניהול</b></div>
+    </div>
+    <figcaption><b>מאחורי הקלעים</b>מה מחובר, מה נפל, ומי עשה מה</figcaption>
+  </figure>
+</div>
+
+<h2>כללי UX</h2>
+<div class="grid">
+  <div class="card"><h3>תגובה מיידית</h3><p>הכפתור מגיב ברגע הלחיצה, והמצב מתעדכן לפי מה שהבקר מאשר. אם פקודה נכשלה, הכפתור חוזר למצבו ומופיעה הודעה קצרה.</p></div>
+  <div class="card"><h3>אישור רק למה שמסוכן</h3><p>דוד, בריכה ו"כיבוי הכל" מבקשים אישור. אור רגיל לעולם לא.</p></div>
+  <div class="card"><h3>מסך אישי</h3><p>כל משתמש בוחר מועדפים וסדר חדרים. הטלפון זוכר מי אתה, בלי סיסמה בכל פתיחה.</p></div>
+  <div class="card"><h3>נגיש ונוח</h3><p>כפתורים גדולים לאגודל, מצב כהה ובהיר, טקסט קריא, ועובד גם ביד אחת.</p></div>
+  <div class="card"><h3>כשאין חיבור</h3><p>האפליקציה אומרת בבירור "אין קשר לבית" ולא מציגה מצב ישן כאילו הוא עדכני.</p></div>
+  <div class="card"><h3>מותקנת כאפליקציה</h3><p>אייקון על מסך הבית בכל טלפון, נפתחת במסך מלא, בלי חנות אפליקציות.</p></div>
+</div>
+
+<h2>טלוויזיות ורסיברים - שליטה מלאה</h2>
+<p>המטרה: כל מה שעושים היום בשלט או ב-RTI נעשה מהאפליקציה, כולל הדלקה, כיבוי, עוצמה, מקור, ניווט ואזורי שמע. העמודה "דרך השליטה" היא מה שהמכשירים האלה תומכים בו לפי היצרן. <b>שום דבר מזה עוד לא נבדק אצלנו בפועל.</b></p>
+<div class="scroll"><table>
+  <tr><th>מכשיר</th><th>דרך השליטה</th><th>מה צפוי לעבוד</th><th>מה צריך לבדוק</th></tr>
+  <tr><td>טלוויזיה Samsung 65"</td><td>שלט רשת מובנה</td><td>ניווט, עוצמה, ערוצים, מקור, כיבוי</td><td>אישור חד-פעמי על מסך הטלוויזיה. הדלקה מרחוק תלויה בהגדרה בטלוויזיה.</td></tr>
+  <tr><td>רסיבר Marantz NR1605</td><td>שליטת רשת מובנית</td><td>הדלקה, כיבוי, עוצמה, מקור, אזור שני</td><td>שהשליטה ברשת מופעלת גם במצב המתנה.</td></tr>
+  <tr><td>רסיבר Marantz SR5010</td><td>שליטת רשת מובנית</td><td>הדלקה, כיבוי, עוצמה, מקור, אזור שני, מצבי שמע</td><td>כנ"ל.</td></tr>
+  <tr><td>רסיבר Pioneer VSX-933</td><td>שליטת רשת מובנית</td><td>הדלקה, כיבוי, עוצמה, מקור, אזורים</td><td>כנ"ל.</td></tr>
+  <tr><td>Chromecast חדר משפחה</td><td>פרוטוקול Cast מקומי</td><td>עוצמה, עצירה, מה מתנגן</td><td>ניווט מלא בתפריטים כנראה לא אפשרי ברשת.</td></tr>
+  <tr><td>טלוויזיות נוספות בבית</td><td>לא ידוע</td><td>תלוי בדגם</td><td>השרת זיהה עד עכשיו טלוויזיה אחת. צריך רשימה של כל המסכים והממירים.</td></tr>
+</table></div>
+<p class="dim" style="margin-block-start:12px">מכשיר שאין לו שליטה ברשת (ממיר, טלוויזיה ישנה) נשלט היום ב-RTI דרך פולטי אינפרא-אדום. כדי להחליף את זה נצטרך משדר אינפרא-אדום קטן שעובד ברשת המקומית בלי ענן. זו רכישה קטנה, ונחליט עליה רק אחרי שנדע אילו מכשירים באמת צריכים אותה.</p>
+
+<h2>משתמשים והרשאות</h2>
+<div class="grid">
+  <div class="card"><h3>מיה ואייל</h3><p>אדמין מלא ושווה. רואים ושולטים בהכל, מנהלים משתמשים, תזמונים והגדרות.</p></div>
+  <div class="card"><h3>שלושת הילדים</h3><p>ברירת מחדל: החדר והמקלחת שלו, האזורים המשותפים ותרחישים משותפים. בלי דוד, בריכה, חוץ, חדרי אחרים והגדרות.</p></div>
+  <div class="card"><h3>גמישות מלאה</h3><p>לכל ילד בנפרד, ברמת חדר, סוג או פריט בודד. הרשאה זמנית שנסגרת לבד, העתקה בין ילדים, ושעות שקט.</p></div>
+  <div class="card"><h3>צימוד טלפון</h3><p>סריקת קוד חד-פעמית מהמסך של הורה. טלפון שאבד מבוטל בלחיצה.</p></div>
+</div>
+
+<h2>מאחורי הקלעים</h2>
+<div class="grid">
+  <div class="card"><h3>שרת</h3><ul><li>חיבור קווי לרשת</li><li>עולה לבד עם המחשב</li><li>מתאושש לבד מתקלה</li><li>גיבוי יומי ושחזור בלחיצה</li></ul></div>
+  <div class="card"><h3>חיבור לבקר</h3><ul><li>חיבור אחד קבוע ושמור</li><li>השהיה מסלימה אחרי דחיית כניסה, כדי שלא ננעל שוב</li><li>כל פקודה מאומתת מול המצב שחוזר</li></ul></div>
+  <div class="card"><h3>אבטחה</h3><ul><li>רק טלפונים מצומדים נכנסים</li><li>ההרשאות נאכפות בשרת, לא רק מוסתרות במסך</li><li>סיסמאות נשמרות רק במחשב, לא בקוד</li></ul></div>
+  <div class="card"><h3>ניהול בלי קוד</h3><ul><li>שמות, חדרים וסדר תצוגה</li><li>תרחישים ותזמונים לפי שעה ושקיעה</li><li>יומן פעולות והתראות</li></ul></div>
+</div>
+
+<h2>השלבים</h2>
+<div class="steps">
+  <div class="step"><h3>להחזיר שליטה</h3><p>כניסה אחת נקייה לבקר אחרי הקירור, והפעלת השרת עם ההגנה החדשה.</p><p class="done">גמור כש: אור נדלק ונכבה מהאפליקציה, והשרת שורד אתחול בלי להינעל.</p></div>
+  <div class="step"><h3>יסודות אמינים</h3><p>כבל רשת לשרת, עלייה אוטומטית, גיבוי ושחזור, יומן פעולות.</p><p class="done">גמור כש: מנתקים חשמל למחשב, והכל חוזר לבד בלי מגע יד.</p></div>
+  <div class="step"><h3>טלפונים, משתמשים והרשאות</h3><p>פתיחה לרשת הביתית, חמישה פרופילים, צימוד בקוד, ומסך ניהול ההרשאות.</p><p class="done">גמור כש: כל אחד מהחמישה שולט מהטלפון שלו בדיוק במה שהוגדר לו.</p></div>
+  <div class="step"><h3>המסכים החדשים</h3><p>מסך בית אישי, מסכי חדרים, מועדפים, תרחישים, מצב כהה ובהיר.</p><p class="done">גמור כש: הפעולות היומיומיות נעשות בלחיצה אחת, ואין סיבה לפתוח את אפליקציית Vitrea.</p></div>
+  <div class="step"><h3>טלוויזיות ורסיברים</h3><p>שליטה ישירה בכל מכשיר, ואז פעילויות ("לראות טלוויזיה", "מוזיקה במרפסת") שמפעילות כמה מכשירים יחד.</p><p class="done">גמור כש: אפשר להניח את כל השלטים במגירה, וה-RTI לא חסר לאף אחד.</p></div>
+  <div class="step"><h3>אוטומציות והתראות</h3><p>תזמונים, תרחישי בית שלם, התראה כשדוד דולק שעות או כשמשהו נפל.</p><p class="done">גמור כש: הבית עושה לבד את מה שחוזר כל יום.</p></div>
+  <div class="step"><h3>מחוץ לבית ואבטחת רשת</h3><p>גישה מרחוק בדרך שתבחרו, ובידוד הבקר כך שרק השרת שלנו מדבר איתו.</p><p class="done">גמור כש: שולטים מכל מקום, ואורח ברשת הביתית לא יכול לגעת בבקר.</p></div>
+</div>
+
+<h2>החלטות שממתינות לכם</h2>
+<div class="scroll"><table>
+  <tr><th>החלטה</th><th>האפשרויות</th><th>ההמלצה שלי</th></tr>
+  <tr><td>המחשב שמריץ את השרת</td><td>ה-Dell הקיים עם כבל רשת, או מחשב קטן ייעודי בארון</td><td>להתחיל עם ה-Dell בכבל, ולעבור למחשב ייעודי כשהמערכת יציבה.</td></tr>
+  <tr><td>גישה מחוץ לבית</td><td>בלי, דרך שירות חיצוני, או דרך פתיחת פורט בראוטר של בזק</td><td>לדחות לשלב האחרון. קודם שהכל יעבוד מושלם בבית.</td></tr>
+  <tr><td>משדר אינפרא-אדום</td><td>לרכוש או לא</td><td>להחליט אחרי שנמפה את כל הטלוויזיות והממירים.</td></tr>
+  <tr><td>הראוטר של בזק</td><td>להשאיר, או להוסיף ראוטר משלנו</td><td>להוסיף ראוטר משלנו בשלב האחרון. בלי זה אי אפשר לבודד את הבקר.</td></tr>
+  <tr><td>החדר של הילד השלישי</td><td>-</td><td>במפה זיהיתי את דניאל ואת קאי. צריך לדעת איזה חדר שייך לילד השלישי.</td></tr>
+</table></div>
+
+</main>
+</body>
+</html>

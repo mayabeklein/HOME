@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KLEIN - שפת המותג</title>
+<style>
+  :root {
+    --klein:#002FA7; --klein-hi:#3D63FF; --ink:#060A1C; --deep:#0D1436; --deep2:#141D4A;
+    --light:#FFB84D; --paper:#F6F3EC; --mist:#93A0CF; --white:#F4F6FF; --line:rgba(255,255,255,.09);
+    --maya:#F28FB1; --eyal:#5EC8E5; --daniel:#A78BFA; --kai:#7DDB8A; --third:#FF9F6B;
+    --serif: "Frank Ruhl Libre", "David", "Times New Roman", serif;
+    --sans: "Heebo", "Segoe UI", Arial, sans-serif;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--ink); color:var(--white); font-family:var(--sans); line-height:1.7; }
+  main { max-width:1080px; margin-inline:auto; padding:0 22px 90px; }
+  section { margin-block-start:72px; }
+  h2 { font-family:var(--serif); font-weight:500; font-size:34px; margin:0 0 6px; }
+  .eyebrow { font-size:12px; letter-spacing:.28em; color:var(--light); direction:ltr; text-align:end; margin:0; }
+  p { margin:0 0 12px; max-width:720px; color:#C9D0EE; }
+  .grid { display:grid; gap:14px; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); margin-block-start:20px; }
+  .card { background:var(--deep); border:1px solid var(--line); border-radius:18px; padding:18px; }
+  .card h3 { margin:0 0 6px; font-size:17px; font-weight:600; }
+  .card p { font-size:14.5px; margin:0; }
+
+  /* hero */
+  .hero { min-height:480px; display:grid; place-items:center; text-align:center; padding:70px 20px 60px;
+          background: radial-gradient(60% 55% at 50% 38%, rgba(0,47,167,.75), transparent 70%), radial-gradient(22% 20% at 50% 40%, rgba(255,184,77,.22), transparent 75%); }
+  .word { font-size:64px; letter-spacing:.42em; font-weight:300; direction:ltr; margin:18px 0 0; padding-inline-start:.42em; }
+  .sub { font-family:var(--serif); font-size:24px; color:#DCE2FF; margin:6px 0 0; }
+  .hero p { margin:18px auto 0; text-align:center; }
+
+  /* logo */
+  .logos { display:flex; flex-wrap:wrap; gap:14px; margin-block-start:20px; }
+  .logo-box { flex:1 1 200px; border-radius:18px; padding:26px 16px; display:grid; place-items:center; gap:10px; border:1px solid var(--line); }
+  .logo-box small { font-size:12.5px; color:var(--mist); }
+  .logo-box .w { direction:ltr; letter-spacing:.4em; font-weight:300; font-size:22px; padding-inline-start:.4em; }
+  .app-icon { width:96px; height:96px; border-radius:24px; background:linear-gradient(160deg,#1740D6,var(--klein) 60%,#001F7A); display:grid; place-items:center; box-shadow:0 14px 40px rgba(0,47,167,.55); }
+
+  /* swatches */
+  .sw { border-radius:16px; overflow:hidden; border:1px solid var(--line); }
+  .sw i { display:block; height:92px; }
+  .sw div { padding:10px 12px; background:var(--deep); font-size:13.5px; }
+  .sw b { display:block; font-size:15px; } .sw span { color:var(--mist); direction:ltr; display:inline-block; }
+  .people { display:flex; flex-wrap:wrap; gap:18px; margin-block-start:20px; }
+  .person { text-align:center; font-size:14px; }
+  .person i { display:grid; place-items:center; width:64px; height:64px; border-radius:50%; font-style:normal; font-family:var(--serif); font-size:26px; color:#0A0F2A; margin:0 auto 6px; }
+
+  /* type */
+  .type { background:var(--deep); border:1px solid var(--line); border-radius:18px; padding:26px; margin-block-start:20px; }
+  .type .big { font-family:var(--serif); font-size:46px; line-height:1.2; margin:0 0 4px; }
+  .type .lat { direction:ltr; text-align:end; letter-spacing:.4em; font-weight:300; font-size:26px; margin:0 0 14px; }
+  .type .ui { font-size:16px; color:#C9D0EE; margin:0; }
+  .type small { color:var(--mist); display:block; margin-block-start:14px; font-size:13px; }
+
+  /* sky */
+  .sky { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-block-start:20px; }
+  .sky div { border-radius:16px; height:150px; padding:12px; display:flex; flex-direction:column; justify-content:flex-end; font-size:14px; border:1px solid var(--line); }
+  .sky b { font-family:var(--serif); font-size:20px; font-weight:500; }
+  .dawn { background:linear-gradient(180deg,#1B2A6B,#C7739A 70%,#FFC98A); }
+  .day { background:linear-gradient(180deg,#DCE6FF,#F6F3EC); color:#0A1440; }
+  .dusk { background:linear-gradient(180deg,#0E1F7A,#6A3FA0 65%,#FF9A5C); }
+  .night { background:radial-gradient(80% 70% at 50% 0%,#0F2390,var(--ink) 75%); }
+
+  /* voice */
+  .voice { display:grid; gap:10px; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); margin-block-start:20px; }
+  .say { background:var(--deep); border:1px solid var(--line); border-radius:18px; padding:16px 18px; }
+  .say q { font-family:var(--serif); font-size:20px; quotes:none; display:block; color:var(--white); }
+  .say span { font-size:13px; color:var(--mist); }
+  .say s { display:block; font-size:13px; color:#7381B8; margin-block-start:6px; }
+
+  /* phones */
+  .phones { display:flex; flex-wrap:wrap; gap:30px 24px; justify-content:center; margin-block-start:26px; }
+  figure { margin:0; width:286px; }
+  figcaption { text-align:center; font-size:14px; color:var(--mist); margin-block-start:12px; }
+  figcaption b { display:block; color:var(--white); font-family:var(--serif); font-size:18px; font-weight:500; }
+  .phone { height:610px; border-radius:38px; border:2px solid #26305F; padding:18px 14px 12px; display:flex; flex-direction:column; overflow:hidden; font-size:13px; line-height:1.4; position:relative;
+           background:radial-gradient(90% 55% at 50% 0%,#10259A,var(--ink) 72%); }
+  .phone.dusk-bg { background:linear-gradient(180deg,#0E1F7A 0%,#3B2A86 38%,var(--ink) 78%); }
+  .phone.day-bg { background:linear-gradient(180deg,#DCE6FF,var(--paper) 45%); color:#0A1440; border-color:#C9CFE6; }
+  .top { display:flex; justify-content:space-between; align-items:flex-start; }
+  .hello { font-family:var(--serif); font-size:25px; line-height:1.15; }
+  .hello small { display:block; font-family:var(--sans); font-size:12px; color:var(--mist); margin-block-start:4px; }
+  .day-bg .hello small, .day-bg .lbl { color:#5A668F; }
+  .me { width:34px; height:34px; border-radius:50%; display:grid; place-items:center; font-family:var(--serif); font-size:16px; color:#0A0F2A; flex:none; }
+  .halo { width:150px; height:150px; border-radius:50%; margin:14px auto 10px; display:grid; place-items:center;
+          background:conic-gradient(var(--light) 0 32%, rgba(255,255,255,.1) 32%); box-shadow:0 0 46px rgba(255,184,77,.35); }
+  .halo div { width:128px; height:128px; border-radius:50%; background:#0A1140; display:grid; place-items:center; text-align:center; }
+  .halo div div { display:block; width:auto; height:auto; background:none; }
+  .halo b { font-family:var(--serif); font-size:40px; font-weight:500; line-height:1; display:block; }
+  .halo span { font-size:11px; color:var(--mist); }
+  .lbl { font-size:11px; color:var(--mist); margin:10px 2px 6px; letter-spacing:.04em; }
+  .pills { display:flex; gap:6px; }
+  .pill { flex:1; text-align:center; padding:10px 2px; border-radius:99px; background:rgba(255,255,255,.07); border:1px solid var(--line); font-size:12px; }
+  .pill.on { background:var(--light); color:#2A1A00; border-color:transparent; font-weight:600; box-shadow:0 0 18px rgba(255,184,77,.45); }
+  .day-bg .pill { background:#fff; border-color:#DADFF0; } .day-bg .pill.on { background:var(--klein); color:#fff; box-shadow:0 6px 16px rgba(0,47,167,.3); }
+  .rooms { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .room { border-radius:18px; padding:12px; background:rgba(255,255,255,.06); border:1px solid var(--line); min-height:66px; }
+  .room b { display:block; font-size:14px; font-weight:600; } .room small { font-size:11px; color:var(--mist); }
+  .room.lit { background:linear-gradient(150deg,rgba(255,184,77,.30),rgba(255,184,77,.08)); border-color:rgba(255,184,77,.45); }
+  .room.lit small { color:#FFD9A0; }
+  .day-bg .room { background:#fff; border-color:#DADFF0; } .day-bg .room small { color:#5A668F; }
+  .day-bg .room.lit { background:linear-gradient(150deg,#FFE7BF,#FFF6E6); border-color:#F2C47A; } .day-bg .room.lit small { color:#8A5A00; }
+  .tab { display:flex; justify-content:space-around; margin-block-start:auto; padding-block-start:10px; font-size:11px; color:var(--mist); }
+  .tab b { color:var(--white); font-weight:600; } .day-bg .tab b { color:var(--klein); }
+  .tab b::after { content:""; display:block; width:5px; height:5px; border-radius:50%; background:var(--light); margin:4px auto 0; }
+  /* light card = slider */
+  .lamp { border-radius:18px; padding:13px 14px; background:rgba(255,255,255,.06); border:1px solid var(--line); position:relative; overflow:hidden; margin-block-end:8px; display:flex; justify-content:space-between; align-items:center; }
+  .lamp > * { position:relative; }
+  .lamp::before { content:""; position:absolute; inset-block:0; inset-inline-start:0; width:var(--v,0%); background:linear-gradient(90deg,rgba(255,184,77,.16),rgba(255,184,77,.42)); }
+  .lamp b { font-size:14px; font-weight:600; display:block; } .lamp small { font-size:11px; color:var(--mist); }
+  .lamp.lit { border-color:rgba(255,184,77,.45); } .lamp.lit small { color:#FFD9A0; }
+  .lamp em { font-style:normal; font-family:var(--serif); font-size:20px; }
+  .who { display:inline-block; width:8px; height:8px; border-radius:50%; margin-inline-end:5px; }
+  .pad { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; direction:ltr; }
+  .pad div { border-radius:16px; padding:13px 2px; text-align:center; background:rgba(255,255,255,.07); border:1px solid var(--line); font-size:12px; }
+  .pad .ok { background:var(--klein-hi); border-color:transparent; font-weight:600; }
+  .now { border-radius:18px; padding:14px; background:linear-gradient(140deg,rgba(61,99,255,.5),rgba(0,47,167,.25)); border:1px solid rgba(120,150,255,.4); margin-block-end:8px; }
+  .now b { font-family:var(--serif); font-size:19px; font-weight:500; display:block; } .now small { color:#C9D0EE; font-size:11.5px; }
+  ul.clean { margin:12px 0 0; padding-inline-start:20px; color:#C9D0EE; } ul.clean li { margin-block-end:6px; }
+</style>
+</head>
+<body>
+
+<div class="hero">
+  <div>
+    <svg width="92" height="92" viewBox="0 0 64 64" fill="none" stroke="#F4F6FF" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-label="סמל KLEIN">
+      <path d="M8 28 L32 8 L56 28"/><path d="M22 54 V24"/><path d="M44 24 L22 40 L44 54"/><circle cx="22" cy="40" r="3.4" fill="#FFB84D" stroke="none"/>
+    </svg>
+    <div class="word">KLEIN</div>
+    <div class="sub">הבית של משפחת קליין</div>
+    <p>מותג ושפה למערכת הבית שלנו. לא עוד אפליקציית בית חכם עם רשת של כפתורים, אלא בית שמרגיש חי, אישי, ושלנו.</p>
+  </div>
+</div>
+
+<main>
+
+<section>
+  <p class="eyebrow">01 · THE IDEA</p>
+  <h2>הרעיון: הבית הוא אור</h2>
+  <p>בלילה מזהים בית לפי החלונות המוארים שלו. זה הרעיון של KLEIN: האפליקציה לא מציגה מכשירים, היא מציגה את האור של הבית. חדר דולק זוהר בחום, חדר כבוי שקט וכהה, ובמבט אחד רואים איפה יש חיים.</p>
+  <p>השם נותן לנו גם את הצבע. "כחול קליין" הוא אולטרה-מרין עמוק שהאמן איב קליין הפך לחתימה שלו. הכחול הזה הוא הלילה שלנו, והענבר החם הוא האור שנדלק בתוכו.</p>
+  <div class="grid">
+    <div class="card"><h3>חי</h3><p>המסך משתנה עם השעה והשמיים, ומראה מה קורה בבית עכשיו.</p></div>
+    <div class="card"><h3>אישי</h3><p>לכל אחד מהחמישה יש אור משלו, מסך משלו, וברכה משלו.</p></div>
+    <div class="card"><h3>שקט</h3><p>מעט מילים, הרבה אוויר, ואפס עומס. מה שלא צריך עכשיו לא על המסך.</p></div>
+    <div class="card"><h3>שלנו</h3><p>השם שלנו על הדלת. שום לוגו של יצרן, שום ענן, שום פרסומת.</p></div>
+  </div>
+</section>
+
+<section>
+  <p class="eyebrow">02 · THE MARK</p>
+  <h2>הסמל</h2>
+  <p>גג, ומתחתיו האות K. בנקודה שבה הקווים של ה-K נפגשים דולק אור אחד. זה הבית, זה השם, וזה מה שהמערכת עושה.</p>
+  <div class="logos">
+    <div class="logo-box" style="background:var(--ink)">
+      <svg width="70" height="70" viewBox="0 0 64 64" fill="none" stroke="#F4F6FF" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 28 L32 8 L56 28"/><path d="M22 54 V24"/><path d="M44 24 L22 40 L44 54"/><circle cx="22" cy="40" r="3.4" fill="#FFB84D" stroke="none"/></svg>
+      <div class="w">KLEIN</div><small>לילה</small>
+    </div>
+    <div class="logo-box" style="background:var(--klein)">
+      <svg width="70" height="70" viewBox="0 0 64 64" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 28 L32 8 L56 28"/><path d="M22 54 V24"/><path d="M44 24 L22 40 L44 54"/><circle cx="22" cy="40" r="3.4" fill="#FFB84D" stroke="none"/></svg>
+      <div class="w">KLEIN</div><small style="color:#C9D6FF">כחול קליין</small>
+    </div>
+    <div class="logo-box" style="background:var(--paper); color:#0A1440; border-color:transparent">
+      <svg width="70" height="70" viewBox="0 0 64 64" fill="none" stroke="#002FA7" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 28 L32 8 L56 28"/><path d="M22 54 V24"/><path d="M44 24 L22 40 L44 54"/><circle cx="22" cy="40" r="3.4" fill="#F29A1F" stroke="none"/></svg>
+      <div class="w">KLEIN</div><small style="color:#5A668F">יום</small>
+    </div>
+    <div class="logo-box" style="background:var(--deep)">
+      <div class="app-icon"><svg width="62" height="62" viewBox="0 0 64 64" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 28 L32 8 L56 28"/><path d="M22 54 V24"/><path d="M44 24 L22 40 L44 54"/><circle cx="22" cy="40" r="3.8" fill="#FFB84D" stroke="none"/></svg></div>
+      <small>האייקון על מסך הבית בטלפון</small>
+    </div>
+  </div>
+</section>
+
+<section>
+  <p class="eyebrow">03 · COLOUR</p>
+  <h2>צבע</h2>
+  <p>שני צבעים נושאים את הכל: כחול קליין לעומק, וענבר לאור. הענבר שמור אך ורק למה שדולק ופעיל, כדי שתמיד יהיה ברור מה פועל בבית.</p>
+  <div class="grid">
+    <div class="sw"><i style="background:var(--klein)"></i><div><b>כחול קליין</b><span>#002FA7</span> · הזהות, הרקע, הכפתורים</div></div>
+    <div class="sw"><i style="background:var(--light)"></i><div><b>אור</b><span>#FFB84D</span> · רק למה שדולק</div></div>
+    <div class="sw"><i style="background:var(--ink)"></i><div><b>לילה</b><span>#060A1C</span> · רקע במצב כהה</div></div>
+    <div class="sw"><i style="background:var(--paper)"></i><div><b>נייר</b><span>#F6F3EC</span> · רקע במצב יום</div></div>
+  </div>
+  <h3 style="margin:34px 0 0; font-family:var(--serif); font-weight:500; font-size:24px">האור האישי</h3>
+  <p>לכל אחד במשפחה גוון משלו. הוא מופיע בתמונת הפרופיל, במסך הפתיחה שלו, וביומן ("מי הדליק"). כל אחד יוכל להחליף את הגוון שלו.</p>
+  <div class="people">
+    <div class="person"><i style="background:var(--maya)">מ</i>מיה</div>
+    <div class="person"><i style="background:var(--eyal)">א</i>אייל</div>
+    <div class="person"><i style="background:var(--daniel)">ד</i>דניאל</div>
+    <div class="person"><i style="background:var(--kai)">ק</i>קאי</div>
+    <div class="person"><i style="background:var(--third)">?</i>הילד השלישי</div>
+  </div>
+</section>
+
+<section>
+  <p class="eyebrow">04 · TYPE</p>
+  <h2>טיפוגרפיה</h2>
+  <p>שני קולות. אות עם תגים לרגעים האנושיים (ברכות, שמות חדרים, מספרים גדולים), ואות נקייה לכל השאר. השילוב הזה הוא מה שמבדיל את KLEIN ממסך שליטה טכני.</p>
+  <div class="type">
+    <p class="lat">KLEIN</p>
+    <p class="big">ערב טוב, מיה</p>
+    <p class="ui">שבעה אורות דולקים · הדוד כבוי · כולם בבית</p>
+    <small>ההמלצה: Frank Ruhl Libre לכותרות ו-Heebo לממשק. שניהם גופנים עבריים חופשיים, והם יישבו על השרת שלנו ולא ייטענו מהאינטרנט. במסמך הזה מוצגים גופני המחשב הקרובים אליהם, כך שהמראה הסופי יהיה מעט שונה.</small>
+  </div>
+</section>
+
+<section>
+  <p class="eyebrow">05 · LIVING SKY</p>
+  <h2>השמיים של הבית</h2>
+  <p>הרקע של האפליקציה הולך עם השעה האמיתית: זריחה, יום, שקיעה ולילה. השעות מחושבות על השרת לפי המיקום של הבית, בלי שירות חיצוני. בלילה המסך כהה ולא מסנוור, וביום הוא בהיר וקריא גם בשמש.</p>
+  <div class="sky">
+    <div class="dawn"><b>זריחה</b>הבית מתעורר</div>
+    <div class="day"><b>יום</b>בהיר ונקי</div>
+    <div class="dusk"><b>שקיעה</b>האורות נדלקים</div>
+    <div class="night"><b>לילה</b>שקט, רק מה שדולק</div>
+  </div>
+</section>
+
+<section>
+  <p class="eyebrow">06 · SCREENS</p>
+  <h2>המסכים בשפה החדשה</h2>
+  <p>אותם מסכים מהתוכנית, עכשיו בשפה של KLEIN. השרטוטים מדגימים את הכיוון, וחלק מהשמות בהם להמחשה.</p>
+  <div class="phones">
+    <figure>
+      <div class="phone">
+        <div class="top"><div class="hello">ערב טוב, מיה<small>כולם בבית · הדוד כבוי</small></div><div class="me" style="background:var(--maya)">מ</div></div>
+        <div class="halo"><div><div><b>7</b><span>אורות דולקים</span></div></div></div>
+        <div class="lbl">רגעים</div>
+        <div class="pills"><div class="pill on">ערב</div><div class="pill">ארוחה</div><div class="pill">סרט</div><div class="pill">לילה טוב</div></div>
+        <div class="lbl">הבית</div>
+        <div class="rooms">
+          <div class="room lit"><b>סלון</b><small>3 דולקים</small></div>
+          <div class="room lit"><b>מטבח</b><small>2 דולקים</small></div>
+          <div class="room"><b>הורים</b><small>שקט</small></div>
+          <div class="room lit"><b>גינה</b><small>2 דולקים</small></div>
+        </div>
+        <div class="tab"><b>בית</b><span>חדרים</span><span>מדיה</span><span>אנחנו</span></div>
+      </div>
+      <figcaption><b>הבית, בלילה</b>הטבעת היא הבית: כמה ממנו מואר עכשיו. לחיצה ארוכה עליה מכבה הכל</figcaption>
+    </figure>
+
+    <figure>
+      <div class="phone dusk-bg">
+        <div class="top"><div class="hello">מטבח<small>2 דולקים מתוך 4</small></div><div class="pill" style="flex:none;padding-inline:14px">כבה חדר</div></div>
+        <div class="lbl" style="margin-block-start:18px">אור</div>
+        <div class="lamp lit" style="--v:80%"><div><b>ספוטים מטבח</b><small><span class="who" style="background:var(--eyal)"></span>אייל הדליק · 19:40</small></div><em>80</em></div>
+        <div class="lamp lit" style="--v:35%"><div><b>ספוטים פינת אוכל</b><small><span class="who" style="background:var(--maya)"></span>את · עכשיו</small></div><em>35</em></div>
+        <div class="lamp"><div><b>ספוטים מבואה</b><small>כבוי</small></div><em style="color:var(--mist)">0</em></div>
+        <div class="lamp"><div><b>שנדליר פינת אוכל</b><small>כבוי</small></div><em style="color:var(--mist)">0</em></div>
+        <div class="lbl">רגעים בחדר הזה</div>
+        <div class="pills"><div class="pill">בישול</div><div class="pill">ארוחה</div><div class="pill">עמום</div></div>
+        <div class="tab"><span>בית</span><b>חדרים</b><span>מדיה</span><span>אנחנו</span></div>
+      </div>
+      <figcaption><b>חדר</b>כל כרטיס אור הוא גם המחוון: גוררים עליו כדי לעמעם, נוגעים כדי להדליק</figcaption>
+    </figure>
+
+    <figure>
+      <div class="phone">
+        <div class="top"><div class="hello">סלון<small>טלוויזיה ורסיבר דולקים</small></div><div class="pill" style="flex:none;padding-inline:14px">סיימנו</div></div>
+        <div class="now" style="margin-block-start:16px"><b>רואים טלוויזיה</b><small>טלוויזיה Samsung · שמע דרך הרסיבר</small></div>
+        <div class="pills"><div class="pill on">טלוויזיה</div><div class="pill">סטרימר</div><div class="pill">מוזיקה</div></div>
+        <div class="lamp lit" style="--v:42%; margin-block-start:10px"><div><b>עוצמה</b><small>גוררים לשינוי</small></div><em>42</em></div>
+        <div class="pad">
+          <div>בית</div><div>▲</div><div>חזרה</div>
+          <div>◀</div><div class="ok">אישור</div><div>▶</div>
+          <div>השתק</div><div>▼</div><div>מקורות</div>
+        </div>
+        <div class="tab"><span>בית</span><span>חדרים</span><b>מדיה</b><span>אנחנו</span></div>
+      </div>
+      <figcaption><b>מדיה</b>בוחרים מה רוצים לעשות, לא איזה מכשיר להדליק. "סיימנו" מכבה את הכל</figcaption>
+    </figure>
+
+    <figure>
+      <div class="phone" style="background:radial-gradient(90% 55% at 50% 0%,#2E6B3F,var(--ink) 72%)">
+        <div class="top"><div class="hello">היי קאי<small>החדר שלך מחכה</small></div><div class="me" style="background:var(--kai)">ק</div></div>
+        <div class="lbl" style="margin-block-start:18px">החדר שלי</div>
+        <div class="lamp lit" style="--v:100%"><div><b>האור שלי</b><small>דולק</small></div><em>✓</em></div>
+        <div class="lamp"><div><b>תריס</b><small>סגור</small></div><em style="color:var(--mist)">▲ ▼</em></div>
+        <div class="lbl">רגעים</div>
+        <div class="pills"><div class="pill">קריאה</div><div class="pill">משחק</div><div class="pill">לילה טוב</div></div>
+        <div class="lbl">הבית</div>
+        <div class="rooms">
+          <div class="room lit"><b>סלון</b><small>3 דולקים</small></div>
+          <div class="room"><b>מטבח</b><small>שקט</small></div>
+        </div>
+        <div class="tab"><b>שלי</b><span>הבית</span><span>מדיה</span></div>
+      </div>
+      <figcaption><b>המסך של קאי</b>הגוון שלו צובע את השמיים. רק מה שמותר לו מופיע</figcaption>
+    </figure>
+
+    <figure>
+      <div class="phone day-bg">
+        <div class="top"><div class="hello">בוקר טוב, אייל<small>הבית התעורר · 2 אורות דולקים</small></div><div class="me" style="background:var(--eyal)">א</div></div>
+        <div class="lbl" style="margin-block-start:18px">רגעים</div>
+        <div class="pills"><div class="pill on">בוקר</div><div class="pill">יוצאים</div><div class="pill">חוזרים</div></div>
+        <div class="lbl">הבית</div>
+        <div class="rooms">
+          <div class="room lit"><b>מטבח</b><small>2 דולקים</small></div>
+          <div class="room"><b>סלון</b><small>תריסים פתוחים</small></div>
+          <div class="room"><b>הורים</b><small>שקט</small></div>
+          <div class="room"><b>ילדים</b><small>שקט</small></div>
+          <div class="room"><b>גינה ובריכה</b><small>שקט</small></div>
+          <div class="room"><b>דוד</b><small>כבוי</small></div>
+        </div>
+        <div class="tab"><b>בית</b><span>חדרים</span><span>מדיה</span><span>אנחנו</span></div>
+      </div>
+      <figcaption><b>הבית, ביום</b>אותה שפה על רקע בהיר. הכחול תופס את מקום הענבר בכפתורים</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section>
+  <p class="eyebrow">07 · VOICE</p>
+  <h2>הקול של KLEIN</h2>
+  <p>הבית מדבר כמו בן משפחה: קצר, חם, בגובה העיניים, ובלי מונחים טכניים. הוא אומר מה קרה ומה עושים, ולא מתנצל.</p>
+  <div class="voice">
+    <div class="say"><span>פתיחה בבוקר</span><q>בוקר טוב, מיה. הבית התעורר.</q></div>
+    <div class="say"><span>אחרי "לילה טוב"</span><q>לילה טוב. כיביתי 9 אורות, הדוד כבוי.</q><s>במקום: "התרחיש בוצע בהצלחה"</s></div>
+    <div class="say"><span>כשמשהו לא עובד</span><q>אין לי קשר לבקר התאורה. מתגי הקיר עובדים כרגיל.</q><s>במקום: "שגיאת חיבור 11503"</s></div>
+    <div class="say"><span>לפני פעולה גדולה</span><q>לכבות את כל הבית? 14 אורות דולקים.</q></div>
+    <div class="say"><span>התראה</span><q>הדוד דולק כבר שעתיים. לכבות?</q></div>
+    <div class="say"><span>לילד</span><q>היי קאי. החדר שלך מחכה.</q></div>
+  </div>
+  <ul class="clean">
+    <li>"רגעים" במקום "תרחישים": ערב, ארוחה, סרט, לילה טוב, יוצאים, חוזרים.</li>
+    <li>"אנחנו" במקום "ניהול": שם נמצאים בני המשפחה, ההרשאות ומצב הבית.</li>
+    <li>"שקט" במקום "כבוי" לחדר שלם.</li>
+  </ul>
+</section>
+
+<section>
+  <p class="eyebrow">08 · FEEL</p>
+  <h2>תנועה, מגע וצליל</h2>
+  <div class="grid">
+    <div class="card"><h3>אור שמתחמם</h3><p>כרטיס שנדלק לא קופץ לצבע. הוא מתמלא בענבר בחצי שנייה, כמו נורה אמיתית.</p></div>
+    <div class="card"><h3>הכרטיס הוא המחוון</h3><p>גרירה על כרטיס אור מעמעמת, והמספר הגדול מתעדכן תוך כדי. אין מחוונים קטנים שקשה לתפוס.</p></div>
+    <div class="card"><h3>רטט עדין</h3><p>נקישה קצרה בטלפון כשפקודה אושרה על ידי הבית, כך שמרגישים שזה קרה גם בלי להסתכל.</p></div>
+    <div class="card"><h3>צליל אחד</h3><p>צליל רך ל"לילה טוב" ול"יוצאים" בלבד, ואפשר לכבות אותו. שאר האפליקציה שקטה.</p></div>
+    <div class="card"><h3>מסך על הקיר</h3><p>אותה אפליקציה במצב תצוגה לטאבלט או לטלוויזיה: שעון, שמיים והטבעת של הבית.</p></div>
+    <div class="card"><h3>שום דבר לא קופץ</h3><p>תנועות קצרות ורגועות. מי שמעדיף בלי אנימציות יקבל מסך יציב.</p></div>
+  </div>
+</section>
+
+<section>
+  <p class="eyebrow">09 · RULES</p>
+  <h2>כללי השפה</h2>
+  <ul class="clean">
+    <li>ענבר מסמן רק דבר שדולק או פועל. הוא אף פעם לא קישוט.</li>
+    <li>אדום מופיע רק כשמשהו דורש תשומת לב.</li>
+    <li>פינות עגולות ורכות, הרבה רווח, ולא יותר משש פעולות במסך בלי גלילה.</li>
+    <li>הסמל מופיע במסך הפתיחה ובאייקון, ולא חוזר בכל מסך.</li>
+    <li>שמות החדרים והאורות הם השמות שהמשפחה משתמשת בהם, לא שמות מהבקר.</li>
+    <li>כל מסך עובד ביד אחת, בעברית מלאה מימין לשמאל.</li>
+  </ul>
+</section>
+
+</main>
+</body>
+</html>
