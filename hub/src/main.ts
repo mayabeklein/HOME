@@ -149,7 +149,10 @@ for (const d of devices) {
 }
 
 // The house timetable. The location is only used to work out sunrise and sunset (home.json: location.lat / lon).
-const place = { lat: Number(config.location?.lat ?? 32.08), lon: Number(config.location?.lon ?? 34.78) };
+// Where the house stands is kept in data/location.json (local only, not in the repo); without it, the centre of the country.
+const locFile = join(dataDir, 'location.json');
+const loc = existsSync(locFile) ? JSON.parse(readFileSync(locFile, 'utf8')) : (config.location ?? {});
+const place = { lat: Number(loc.lat ?? 32.08), lon: Number(loc.lon ?? 34.78) };
 const targets = () => [
   ...catalog().filter(i => i.kind !== 'button').map(i => ({ id: i.id, name: i.name, room: i.kind === 'scene' ? 'רגעים' : i.room, kind: i.kind })),
   ...devices.filter(d => ['marantz', 'pioneer', 'samsung'].includes(d.type)).map(d => ({ id: d.id, name: d.name, room: 'מדיה', kind: d.type === 'marantz' ? 'receiver' : 'media' })),
