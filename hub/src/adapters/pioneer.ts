@@ -2,8 +2,11 @@ import { Socket } from 'node:net';
 import { PollAdapter } from './base.ts';
 import type { DeviceConfig } from '../types.ts';
 
-// Pioneer / Onkyo: eISCP on TCP 60128. Read-only queries (QSTN).
+// Pioneer / Onkyo: eISCP on TCP 60128. Status by queries (QSTN), control by the same short commands.
 const INPUTS: Record<string, string> = { '00': 'VCR/DVR', '01': 'CBL/SAT', '02': 'GAME', '03': 'AUX', '05': 'PC', '10': 'BD/DVD', '11': 'STRM BOX', '12': 'TV', '22': 'PHONO', '23': 'CD', '24': 'FM', '25': 'AM', '29': 'USB', '2B': 'NET', '2E': 'Bluetooth' };
+
+// the sources offered on the screen, in the order of the receiver's own front panel
+const SOURCES = ['10', '01', '02', '11', '12', '23', '22', '03', '2B', '2E', '24'];
 
 function packet(cmd: string): Buffer {
   const data = Buffer.from(`!1${cmd}\r`, 'ascii');
@@ -44,6 +47,24 @@ export class PioneerAdapter extends PollAdapter {
       volume: r.MVL && /^[0-9A-F]{2}$/.test(r.MVL) ? parseInt(r.MVL, 16) / 2 : null,
       input: r.SLI ? (INPUTS[r.SLI] ?? r.SLI) : null,
       mute: r.AMT === '01',
+      inputs: SOURCES.map(c => INPUTS[c]),
+      controls: ['power', 'volume', 'mute', 'input'],
     };
+  }
+
+  async command(action: string, value?: number): Promise<void> {
+    const on = value === 1;
+    let cmd: string;
+    switch (action) {
+      case 'power': cmd = on ? 'PWR01' : 'PWR00'; break;
+      case 'volup': cmd = 'MVLUP'; break;
+      case 'voldown': cmd = 'MVLDOWN'; break;
+      case 'mute': cmd = on ? 'AMT01' : 'AMT00'; break;
+      case 'input': { const c = SOURCES[value ?? -1]; if (!c) throw new Error('מקור לא מוכר'); cmd = 'SLI' + c; break; }
+      default: throw new Error('פקודה לא מוכרת');
+    }
+    const r = await query(this.d.ip, [cmd], 1500);
+    if (r[cmd.slice(0, 3)] === 'N/') throw new Error('הרסיבר דחה את הפקודה');
+    void this.refresh(action === 'power' ? 2500 : 500);
   }
 }

@@ -64,7 +64,24 @@ function mediaCard(e) {
   if (st.castName) lines.push(`שם: ${esc(st.castName)}`);
   if (st.uptimeSec) lines.push(`פועל ${Math.round(st.uptimeSec / 3600)} שעות ברציפות`);
   const pill = st.power ? { on: st.power === 'on', text: POWER[st.power] || st.power } : null;
-  return card(e, `<div class="meta">${lines.join('<br>')}</div>`, pill);
+  const c = new Set(st.controls || []);
+  if (!c.size) return card(e, `<div class="meta">${lines.join('<br>')}</div>`, pill);
+  // ---- with control ----
+  const on = st.power === 'on', busy = S.pending.has(e.id) ? ' busy' : '';
+  const b = (act, label, extra = '') => `<button type="button" class="mb" data-m="${act}" ${extra}>${label}</button>`;
+  const level = v => v === undefined || v === null ? '–' : `<bdi dir="ltr">${typeof v === 'number' && v <= 0 ? v + 80 : esc(v)}</bdi>`;
+  const rows = [];
+  if (c.has('pair')) rows.push(`<div class="meta">כדי לשלוט בטלוויזיה מכאן צריך לאשר פעם אחת על המסך שלה. מדליקים את הטלוויזיה, לוחצים כאן, ובוחרים "אפשר" בהודעה שתופיע עליה.</div><div class="mrow">${b('pair', 'חיבור הטלוויזיה ל-KLEIN', 'data-wide')}</div>`);
+  if (c.has('volume') && !on && 'volume' in st) rows.push(`<div class="meta small" style="margin-top:10px">כבוי · יידלק על ${esc(st.input || '–')} בעוצמה ${level(st.volume)}</div>`);
+  if (c.has('volume') && on) rows.push(`<div class="mrow"><span class="ml">עוצמה</span>${b('voldown', '−', 'aria-label="להנמיך"')}${'volume' in st ? `<span class="mv">${level(st.volume)}</span>` : ''}${b('volup', '+', 'aria-label="להגביר"')}${c.has('mute') ? b('mute', st.mute ? 'מושתק' : 'השתקה', st.mute ? 'data-on' : '') : ''}</div>`);
+  if (c.has('input') && on && (st.inputs || []).length) rows.push(`<div class="mrow"><span class="ml">מקור</span><select data-m="input" aria-label="מקור">${st.inputs.includes(st.input) ? '' : `<option selected disabled>${esc(st.input || '–')}</option>`}${st.inputs.map((n, i) => `<option value="${i}"${n === st.input ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></div>`);
+  if (c.has('remote') && on) rows.push(`<div class="remote">${b('home', 'בית')}${b('up', '▲', 'aria-label="למעלה"')}${b('back', 'חזרה')}${b('right', '▶', 'aria-label="ימינה"')}${b('ok', 'אישור')}${b('left', '◀', 'aria-label="שמאלה"')}${b('source', 'מקור')}${b('down', '▼', 'aria-label="למטה"')}${b('chup', 'ערוץ +')}</div>`);
+  if (c.has('zone2') && st.zone2) {
+    const z = st.zone2, zon = z.power === 'on';
+    rows.push(`<div class="mrow zone"><span class="ml">אזור 2</span>${zon ? b('z2voldown', '−', 'aria-label="להנמיך באזור 2"') + `<span class="mv">${level(z.volume)}</span>` + b('z2volup', '+', 'aria-label="להגביר באזור 2"') : '<span class="mv off">כבוי</span>'}${sw(zon, 'data-m="z2power"')}</div>`);
+  }
+  const head = `<div class="h"><span class="dot ${on ? '' : 'idle'}"></span>${esc(e.name)}${c.has('power') ? sw(on, 'data-m="power" aria-label="הדלקה וכיבוי"') : ''}</div>`;
+  return `<div class="card mcard${busy}" data-media="${esc(e.id)}">${head}${rows.join('')}</div>`;
 }
 
 function deviceCard(e) {
@@ -192,6 +209,19 @@ document.querySelector('main').addEventListener('click', e => {
   if (act === 'toggle') command(id, S.entities.get(id)?.state?.on ? 'off' : 'on');
   else command(id, act);
 });
+$('media').addEventListener('click', e => {
+  const b = e.target.closest('button[data-m]'), card = e.target.closest('[data-media]');
+  if (!b || !card) return;
+  const id = card.dataset.media, st = S.entities.get(id)?.state || {}, act = b.dataset.m;
+  if (act === 'power') command(id, 'power', st.power === 'on' ? 0 : 1);
+  else if (act === 'z2power') command(id, 'z2power', st.zone2?.power === 'on' ? 0 : 1);
+  else if (act === 'mute') command(id, 'mute', st.mute ? 0 : 1);
+  else { if (act === 'pair') toast('מחכה לאישור על מסך הטלוויזיה…', true); command(id, act); }
+});
+$('media').addEventListener('change', e => {
+  const s = e.target.closest('select[data-m="input"]'), card = e.target.closest('[data-media]');
+  if (s && card) { s.blur(); command(card.dataset.media, 'input', Number(s.value)); }
+});
 document.querySelector('main').addEventListener('pointerdown', e => { if (e.target.matches('input[type=range]')) interacting = true; });
 document.addEventListener('pointerup', () => { if (interacting) { interacting = false; setTimeout(render, 300); } });
 document.querySelector('main').addEventListener('change', e => {
@@ -203,6 +233,7 @@ document.querySelector('main').addEventListener('change', e => {
 });
 
 function renderMedia() {
+  if (document.activeElement?.matches?.('#media select')) return;      // do not rebuild the card under an open list
   $('media').innerHTML = [...S.entities.values()].filter(e => e.group === 'media').sort((a, b) => a.name.localeCompare(b.name, 'he')).map(mediaCard).join('');
 }
 

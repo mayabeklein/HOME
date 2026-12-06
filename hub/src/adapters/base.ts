@@ -20,6 +20,21 @@ export class PollAdapter implements Adapter {
     return {};
   }
 
+  // Adapters that can control their device override this. Throw an Error with a message for the user on failure.
+  async command(_action: string, _value?: number): Promise<void> {
+    throw new Error('אין שליטה במכשיר הזה');
+  }
+
+  // Reads the device again right after a command, so the screen shows the result without waiting for the next round.
+  async refresh(delayMs = 700): Promise<void> {
+    await new Promise(r => setTimeout(r, delayMs));
+    const d = this.d;
+    try {
+      const s = await this.poll();
+      this.ctx?.update(d.id, { device: d.id, kind: 'device', name: d.name, group: d.group, room: d.room, online: true, state: { ...s, error: null } });
+    } catch { /* the regular round will report it */ }
+  }
+
   start(ctx: HubContext): void {
     this.ctx = ctx;
     const d = this.d;

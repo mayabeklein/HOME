@@ -7,6 +7,7 @@ import { State } from './core/state.ts';
 import { Db } from './core/db.ts';
 import { startServer } from './core/server.ts';
 import type { Adapter, DeviceConfig, HubContext } from './types.ts';
+import { PollAdapter } from './adapters/base.ts';
 import { HostAdapter } from './adapters/host.ts';
 import { InternetAdapter } from './adapters/internet.ts';
 import { LanScanAdapter } from './adapters/lanscan.ts';
@@ -48,6 +49,7 @@ const inventory = new Inventory(dataDir, secretsPath, devices);
 inventory.overlay(devices);
 
 let vitrea: VitreaAdapter | undefined;
+const byDevice = new Map<string, PollAdapter>();
 const { broadcast } = startServer({
   host: config.server?.host ?? '127.0.0.1', port: config.server?.port ?? 8787,
   appDir: join(root, 'app'), state, db, family, inventory, started, controlEnabled: !!config.control?.enabled,
@@ -61,7 +63,10 @@ const { broadcast } = startServer({
     const name = state.entities.get(entity)?.name ?? entity;
     let res: { ok: boolean; error?: string };
     try {
-      res = dev === 'vitrea' && vitrea ? await vitrea.command(entity, action, value) : { ok: false, error: 'אין שליטה במכשיר הזה' };
+      const pa = byDevice.get(dev);
+      if (dev === 'vitrea' && vitrea) res = await vitrea.command(entity, action, value);
+      else if (pa) { await pa.command(action, value); res = { ok: true }; }
+      else res = { ok: false, error: 'אין שליטה במכשיר הזה' };
     } catch (e) { res = { ok: false, error: e instanceof Error ? e.message : String(e) }; }
     ctx.log(res.ok ? 'info' : 'warn', dev, `${who}: ${name} · ${action}${value !== undefined ? ' ' + value : ''}${res.ok ? '' : ' · נכשל: ' + res.error}`);
     return res;
@@ -113,7 +118,7 @@ const factories: Record<string, (d: DeviceConfig) => Adapter> = {
   host: d => new HostAdapter(d),
   marantz: d => new MarantzAdapter(d),
   pioneer: d => new PioneerAdapter(d),
-  samsung: d => new SamsungAdapter(d),
+  samsung: d => new SamsungAdapter(d, secretsPath),
   cast: d => new CastAdapter(d),
   rti: d => new RtiAdapter(d),
   ipp: d => new IppAdapter(d),
@@ -125,7 +130,9 @@ if (existsSync(join(dataDir, 'wireguard', 'index.json'))) adapters.push(new Remo
 for (const d of devices) {
   const f = factories[d.type];
   if (!f) { ctx.log('warn', 'hub', `no adapter for type ${d.type} (${d.id})`); continue; }
-  adapters.push(f(d));
+  const a = f(d);
+  if (a instanceof PollAdapter) byDevice.set(d.id, a);
+  adapters.push(a);
 }
 
 for (const a of adapters) {
