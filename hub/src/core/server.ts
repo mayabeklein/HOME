@@ -6,6 +6,7 @@ import type { Db } from './db.ts';
 import type { Family, Viewer } from './family.ts';
 import type { Entity } from '../types.ts';
 import type { Inventory } from './inventory.ts';
+import type { Schedules } from './schedules.ts';
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -31,7 +32,7 @@ function readJson(req: IncomingMessage, max = 4096): Promise<any> {
   });
 }
 
-export function startServer(opts: { host: string; port: number; appDir: string; state: State; db: Db; family: Family; inventory: Inventory; started: number; controlEnabled: boolean; setup?: SetupHandlers; command?: CommandHandler; phone?: (person: string) => { rows: string[]; hub: string }; restart?: () => void }) {
+export function startServer(opts: { host: string; port: number; appDir: string; state: State; db: Db; family: Family; inventory: Inventory; started: number; controlEnabled: boolean; setup?: SetupHandlers; command?: CommandHandler; phone?: (person: string) => { rows: string[]; hub: string }; restart?: () => void; schedules?: () => Schedules }) {
   const { state, db, family } = opts;
   const clients = new Map<ServerResponse, Viewer>();
 
@@ -141,6 +142,21 @@ export function startServer(opts: { host: string; port: number; appDir: string; 
                 return send(res, 200, { ok: true });
               case 'pair': return send(res, 200, { ok: true, ...family.pairCode(who) });
               case 'unpair': family.unpair(who, String(b.device ?? '')); return send(res, 200, { ok: true });
+            }
+          } catch (e) { return send(res, 400, { ok: false, error: e instanceof Error ? e.message : String(e) }); }
+          return send(res, 404, { ok: false, error: 'not found' });
+        }
+        // ---- the house timetable ----
+        if (p === '/api/schedules' && req.method === 'GET') return send(res, 200, opts.schedules?.().list() ?? { rules: [], targets: [], actions: {} });
+        if (p.startsWith('/api/schedules/') && req.method === 'POST') {
+          const sc = opts.schedules?.();
+          if (!sc) return send(res, 404, { ok: false, error: 'not available' });
+          const b = await readJson(req, 16384);
+          try {
+            switch (p.slice('/api/schedules/'.length)) {
+              case 'save': return send(res, 200, { ok: true, id: sc.upsert(b).id });
+              case 'toggle': sc.toggle(String(b.id ?? ''), !!b.enabled); return send(res, 200, { ok: true });
+              case 'remove': sc.remove(String(b.id ?? '')); return send(res, 200, { ok: true });
             }
           } catch (e) { return send(res, 400, { ok: false, error: e instanceof Error ? e.message : String(e) }); }
           return send(res, 404, { ok: false, error: 'not found' });

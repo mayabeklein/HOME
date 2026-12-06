@@ -21,6 +21,7 @@ import { RemoteAdapter, phoneSetup } from './adapters/remote.ts';
 import { VitreaAdapter, mapCatalog } from './adapters/vitrea.ts';
 import { Family } from './core/family.ts';
 import { Inventory } from './core/inventory.ts';
+import { Schedules } from './core/schedules.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const configDir = process.env.HOME_CONFIG ?? join(root, 'config');
@@ -56,21 +57,8 @@ const { broadcast } = startServer({
   phone: id => phoneSetup(dataDir, id),
   // a monitored device was renamed, moved to another address, added or removed: start afresh (the supervisor brings the hub back)
   restart: () => { ctx.log('info', 'hub', 'רישום הציוד השתנה · המערכת עולה מחדש'); setTimeout(() => process.exit(0), 500); },
-  // Control is opened per device in home.json (control.devices). Every command is written to the event log.
-  command: async (entity, action, value, who) => {
-    const dev = entity.split('.')[0];
-    if (!(config.control?.devices ?? []).includes(dev)) return { ok: false, error: `השליטה ב-${dev} עוד לא נפתחה` };
-    const name = state.entities.get(entity)?.name ?? entity;
-    let res: { ok: boolean; error?: string };
-    try {
-      const pa = byDevice.get(dev);
-      if (dev === 'vitrea' && vitrea) res = await vitrea.command(entity, action, value);
-      else if (pa) { await pa.command(action, value); res = { ok: true }; }
-      else res = { ok: false, error: 'אין שליטה במכשיר הזה' };
-    } catch (e) { res = { ok: false, error: e instanceof Error ? e.message : String(e) }; }
-    ctx.log(res.ok ? 'info' : 'warn', dev, `${who}: ${name} · ${action}${value !== undefined ? ' ' + value : ''}${res.ok ? '' : ' · נכשל: ' + res.error}`);
-    return res;
-  },
+  command: (entity, action, value, who) => runCommand(entity, action, value, who),
+  schedules: () => schedules,
   setup: {
     // Entered by the user on the hub PC. Tested against the controller first; saved locally only on success.
     vitrea: async (user, password) => {
@@ -84,8 +72,24 @@ const { broadcast } = startServer({
       } else ctx.log('warn', 'vitrea', `ניסיון הגדרת משתמש נכשל: ${res.error}`);
       return res;
     },
-  },
+  }
 });
+
+// Control is opened per device in home.json (control.devices). Every command is written to the event log.
+async function runCommand(entity: string, action: string, value: number | undefined, who: string): Promise<{ ok: boolean; error?: string }> {
+    const dev = entity.split('.')[0];
+    if (!(config.control?.devices ?? []).includes(dev)) return { ok: false, error: `השליטה ב-${dev} עוד לא נפתחה` };
+    const name = state.entities.get(entity)?.name ?? entity;
+    let res: { ok: boolean; error?: string };
+    try {
+      const pa = byDevice.get(dev);
+      if (dev === 'vitrea' && vitrea) res = await vitrea.command(entity, action, value);
+      else if (pa) { await pa.command(action, value); res = { ok: true }; }
+      else res = { ok: false, error: 'אין שליטה במכשיר הזה' };
+    } catch (e) { res = { ok: false, error: e instanceof Error ? e.message : String(e) }; }
+    ctx.log(res.ok ? 'info' : 'warn', dev, `${who}: ${name} · ${action}${value !== undefined ? ' ' + value : ''}${res.ok ? '' : ' · נכשל: ' + res.error}`);
+    return res;
+}
 
 // The console is a pipe to the supervisor's log file. If the supervisor is gone the pipe breaks; a failed
 // write must never come back as an error (on 6.12.2026 that loop wrote 1.9M log rows in 45 minutes).
@@ -138,6 +142,18 @@ for (const d of devices) {
   if (a instanceof PollAdapter) byDevice.set(d.id, a);
   adapters.push(a);
 }
+
+// The house timetable. The location is only used to work out sunrise and sunset (home.json: location.lat / lon).
+const schedules = new Schedules(dataDir, { lat: Number(config.location?.lat ?? 32.08), lon: Number(config.location?.lon ?? 34.78) }, {
+  targets: () => [
+    ...catalog().filter(i => i.kind !== 'button').map(i => ({ id: i.id, name: i.name, room: i.kind === 'scene' ? 'רגעים' : i.room, kind: i.kind })),
+    ...devices.filter(d => ['marantz', 'pioneer', 'samsung'].includes(d.type)).map(d => ({ id: d.id, name: d.name, room: 'מדיה', kind: d.type === 'marantz' ? 'receiver' : 'media' })),
+  ],
+  run: runCommand,
+  isOn: id => { const st = state.entities.get(id)?.state as Record<string, unknown> | undefined; return st ? (id.startsWith('vitrea.') ? !!st.on : st.power === 'on') : undefined; },
+  log: (level, msg) => ctx.log(level as 'info' | 'warn' | 'error', 'schedule', msg),
+});
+schedules.start();
 
 for (const a of adapters) {
   try { a.start(ctx); } catch (e) { ctx.log('error', a.name, `failed to start: ${e instanceof Error ? e.message : e}`); }

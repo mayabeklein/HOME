@@ -245,3 +245,9 @@ input, select, textarea { font-size:16px !important; }   /* below 16px iOS zooms
 .mrow select { flex:1; min-height:44px; font-size:16px; }
 .remote { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; margin-top:12px; direction:ltr; }
 .remote .mb { padding:0 6px; }
+
+/* timetable */
+.days { display:flex; gap:6px; margin-top:6px; direction:rtl; }
+.days button { flex:1; min-height:44px; border:1px solid var(--line); border-radius:5px; background:none; color:var(--mute); font:inherit; font-size:15px; cursor:pointer; }
+.days button.on { border-color:rgba(244,201,138,.55); color:var(--candle); background:rgba(244,201,138,.12); }
+.setup input[type=time], .setup input[type=number] { font-size:16px; }

@@ -26,6 +26,7 @@ function showTab(t) {
   document.querySelectorAll('.tab').forEach(s => s.classList.toggle('on', s.id === `tab-${t}`));
   if (t === 'net') { loadHosts(); loadAssets(); }
   if (t === 'setup') loadFamily();
+  if (t === 'auto') loadAuto();
   if (location.hash !== `#${t}`) history.replaceState(null, '', `#${t}`);
   render();
 }
@@ -286,7 +287,7 @@ function render() {
     if (!ME.paired) return;
     $('sub').textContent = S.connected ? `מעודכן · ${new Date().toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })}` : 'אין חיבור לשרת הבית · מנסה שוב…';
     $('live').classList.toggle('off', !S.connected);
-    ({ home: renderHome, lights: renderLights, media: renderMedia, net: renderNet, log: renderLog, setup: renderSetup }[tab] || renderHome)();
+    ({ home: renderHome, lights: renderLights, media: renderMedia, net: renderNet, log: renderLog, setup: renderSetup, auto: () => {} }[tab] || renderHome)();
   });
 }
 
@@ -321,7 +322,7 @@ function applyRole() {
   $('pairing').hidden = ME.paired;
   document.querySelector('main').hidden = !ME.paired;
   $('tabs').hidden = !ME.paired;
-  const hide = { media: !ME.media, net: !ME.admin, log: !ME.admin, setup: !ME.admin };
+  const hide = { media: !ME.media, auto: !ME.admin, net: !ME.admin, log: !ME.admin, setup: !ME.admin };
   document.querySelectorAll('#tabs button').forEach(b => { b.hidden = !!hide[b.dataset.tab]; });
   if (hide[tab]) showTab('home');
   $('asbar').hidden = !AS;
@@ -550,9 +551,92 @@ $('assets').addEventListener('submit', async e => {
   if (r.ok) { assetOpen = ''; toast(r.restart ? 'נשמר. המערכת מתעדכנת, כחצי דקה' : 'נשמר', true); loadAssets(); }
 });
 
+// ---------- the house timetable (parents only) ----------
+let AUTO = null, autoOpen = '';
+const DAYS = ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ש'];
+const hm = t => new Date(t).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
+const spost = async (path, body) => {
+  try { const r = await (await fetch('/api/schedules/' + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json(); if (!r.ok) toast(r.error || 'לא נשמר'); return r; }
+  catch { toast('אין חיבור לשרת הבית'); return { ok: false }; }
+};
+async function loadAuto() { try { AUTO = await (await fetch('/api/schedules')).json(); renderAuto(); } catch { /* offline */ } }
+function ruleWhen(r) {
+  const days = r.days.length ? 'בימים ' + r.days.map(d => DAYS[d]).join(' ') : 'כל יום';
+  if (r.trigger === 'after-on') return `נכבה לבד ${r.minutes} דקות אחרי שנדלק`;
+  if (r.trigger === 'time') return `${days} בשעה <bdi dir="ltr">${esc(r.time)}</bdi>`;
+  const base = r.trigger === 'sunrise' ? 'הזריחה' : 'השקיעה';
+  return `${days}, ${r.offset ? Math.abs(r.offset) + ' דקות ' + (r.offset < 0 ? 'לפני ' : 'אחרי ') : 'עם '}${base}`;
+}
+function autoForm(r) {
+  const groups = {};
+  for (const t of AUTO.targets) (groups[t.room] ??= []).push(t);
+  const rooms = Object.keys(groups).sort((a, b) => (a === 'רגעים') - (b === 'רגעים') || a.localeCompare(b, 'he'));
+  const target = AUTO.targets.find(t => t.id === r.entity) || AUTO.targets[0];
+  const acts = AUTO.actions[target?.kind] || {};
+  const trig = r.trigger || 'time';
+  const opt = (v, label, cur) => `<option value="${v}"${v === cur ? ' selected' : ''}>${label}</option>`;
+  return `<form class="card setup profile sform" data-rule="${esc(r.id || '')}" autocomplete="off">
+    <div class="h">${r.id ? esc(r.name) : 'תזמון חדש'}</div>
+    <label>מה<select data-s="entity">${rooms.map(room => `<optgroup label="${esc(room)}">${groups[room].map(t => opt(esc(t.id), esc(t.name), target?.id)).join('')}</optgroup>`).join('')}</select></label>
+    <label>מתי<select data-s="trigger">${opt('time', 'בשעה קבועה', trig)}${opt('sunset', 'לפי השקיעה', trig)}${opt('sunrise', 'לפי הזריחה', trig)}${opt('after-on', 'כיבוי אוטומטי אחרי זמן', trig)}</select></label>
+    ${trig === 'after-on' ? `<label>כמה דקות אחרי ההדלקה<input data-s="minutes" type="number" inputmode="numeric" min="1" max="720" value="${r.minutes || 60}"></label>
+      <div class="meta small">חל על כל הדלקה, גם מהמפסק בקיר.</div>` : `
+    <label>פעולה<select data-s="action">${Object.entries(acts).map(([k, v]) => opt(k, v, r.action)).join('')}</select></label>
+    ${trig === 'time' ? `<label>שעה<input data-s="time" type="time" value="${esc(r.time || '07:00')}" required></label>`
+      : `<label>הפרש בדקות (מינוס = לפני, 0 = בדיוק)<input data-s="offset" type="number" inputmode="numeric" min="-180" max="180" value="${r.offset || 0}" dir="ltr"></label>
+         <div class="meta small">היום: זריחה <bdi dir="ltr">${hm(AUTO.sun.sunrise)}</bdi> · שקיעה <bdi dir="ltr">${hm(AUTO.sun.sunset)}</bdi>. מתעדכן לבד כל יום.</div>`}
+    <div class="lab">ימים<div class="days">${DAYS.map((d, i) => `<button type="button" data-day="${i}" class="${!r.days?.length || r.days.includes(i) ? 'on' : ''}">${d}</button>`).join('')}</div></div>`}
+    <label>שם (לא חובה)<input data-s="name" value="${esc(r.id ? r.name : '')}" maxlength="60" dir="auto"></label>
+    <button type="submit">שמירה</button>
+    <div class="rowbtns"><button type="button" class="ghost" data-sact="close">סגירה</button>${r.id ? '<button type="button" class="ghost danger" data-sact="del">מחיקה</button>' : ''}</div>
+  </form>`;
+}
+function renderAuto() {
+  if (!AUTO) { $('auto').innerHTML = ''; return; }
+  if (document.activeElement?.closest?.('.sform')) return;
+  const rows = AUTO.rules.map(r => {
+    if (r.id === autoOpen) return autoForm(r);
+    const next = r.enabled && r.next ? ` · הבא: ${new Date(r.next).toLocaleDateString('he-IL', { weekday: 'short' })} <bdi dir="ltr">${hm(r.next)}</bdi>` : '';
+    return `<div class="proom${r.enabled ? ' lit' : ''}"><div class="prow head" data-rule-open="${esc(r.id)}"><span><b>${esc(r.name)}</b><small>${ruleWhen(r)}${next}</small></span>${sw(r.enabled, `data-rule-sw="${esc(r.id)}" aria-label="פעיל"`)}</div></div>`;
+  }).join('');
+  $('auto').innerHTML = `<div class="meta small" style="margin:0 4px 12px">דברים שהבית עושה לבד: בשעה קבועה, לפי הזריחה והשקיעה, או כיבוי אוטומטי של מה שנשאר דולק. כל הפעלה נרשמת ביומן.</div>${rows || '<div class="empty">עוד אין תזמונים.</div>'}${autoOpen === 'new' ? autoForm({ days: [] }) : '<button type="button" class="ghost" id="auto-add" style="margin-top:8px">תזמון חדש</button>'}`;
+}
+function readRule(form) {
+  const b = { id: form.dataset.rule || undefined, days: [...form.querySelectorAll('[data-day].on')].map(x => Number(x.dataset.day)) };
+  form.querySelectorAll('[data-s]').forEach(i => { b[i.dataset.s] = i.value; });
+  return b;
+}
+$('auto').addEventListener('click', async e => {
+  const s = e.target.closest('[data-rule-sw]');
+  if (s) { await spost('toggle', { id: s.dataset.ruleSw, enabled: s.getAttribute('aria-checked') !== 'true' }); return loadAuto(); }
+  const o = e.target.closest('[data-rule-open]');
+  if (o) { autoOpen = o.dataset.ruleOpen; return renderAuto(); }
+  if (e.target.id === 'auto-add') { autoOpen = 'new'; return renderAuto(); }
+  const d = e.target.closest('[data-day]');
+  if (d) { d.classList.toggle('on'); return; }
+  const form = e.target.closest('form.sform'), act = e.target.dataset.sact;
+  if (!form || !act) return;
+  if (act === 'close') { autoOpen = ''; document.activeElement?.blur(); renderAuto(); }
+  if (act === 'del' && confirm('למחוק את התזמון?')) { const r = await spost('remove', { id: form.dataset.rule }); if (r.ok) { autoOpen = ''; document.activeElement?.blur(); loadAuto(); } }
+});
+$('auto').addEventListener('change', e => {
+  // choosing another item or another "when" changes which fields the form needs
+  if (!e.target.matches('[data-s="entity"], [data-s="trigger"]')) return;
+  const form = e.target.closest('form.sform'), b = readRule(form);
+  const i = AUTO.rules.findIndex(r => r.id === b.id);
+  const draft = { ...(i >= 0 ? AUTO.rules[i] : {}), ...b, minutes: Number(b.minutes) || 60, offset: Number(b.offset) || 0 };
+  document.activeElement?.blur();
+  const tmp = document.createElement('div'); tmp.innerHTML = autoForm(draft); form.replaceWith(tmp.firstElementChild);
+});
+$('auto').addEventListener('submit', async e => {
+  e.preventDefault();
+  const r = await spost('save', readRule(e.target));
+  if (r.ok) { autoOpen = ''; document.activeElement?.blur(); toast('נשמר', true); loadAuto(); }
+});
+
 async function start() {
   await loadMe();
-  showTab(['home', 'lights', 'media', 'net', 'log', 'setup'].includes(tab) ? tab : 'home');
+  showTab(['home', 'lights', 'media', 'auto', 'net', 'log', 'setup'].includes(tab) ? tab : 'home');
   if (ME.paired) connect();
 }
 start();
