@@ -148,7 +148,8 @@ export class SamsungAdapter extends PollAdapter {
     const key = KEYS[action];
     if (!key) throw new Error('פקודה לא מוכרת');
     if (this.power !== 'on') throw new Error('הטלוויזיה כבויה');
-    const t = await session(this.d.ip, token, [key], 6000);
+    // the TV is sometimes slow to answer (right after it wakes or was just approved): try once more before giving up
+    const t = await session(this.d.ip, token, [key], 6000).catch(() => session(this.d.ip, token, [key], 8000));
     if (t && t !== token) this.saveToken(t);
   }
 }
