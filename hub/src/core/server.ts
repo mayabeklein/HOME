@@ -3,17 +3,23 @@ import { readFile } from 'node:fs/promises';
 import { join, normalize, extname } from 'node:path';
 import type { State } from './state.ts';
 import type { Db } from './db.ts';
+import type { Family, Viewer } from './family.ts';
+import type { Entity } from '../types.ts';
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png',
+  '.ttf': 'font/ttf',
 };
 
 // HTTP API + live updates (Server-Sent Events) + the app's static files.
-export type CommandHandler = (entity: string, action: string, value?: number) => Promise<{ ok: boolean; error?: string }>;
+// Who is asking: the hub PC itself is always a parent (admin). Any other device must be a phone that was
+// paired to a family member; it sees and controls only what that person is allowed to.
+export type CommandHandler = (entity: string, action: string, value: number | undefined, who: string) => Promise<{ ok: boolean; error?: string }>;
 export type SetupHandlers = { vitrea?: (user: string, password: string) => Promise<{ ok: boolean; error?: string }> };
 
 const isLoopback = (a: string | undefined) => a === '127.0.0.1' || a === '::1' || a === '::ffff:127.0.0.1';
+const COOKIE = 'klein_device';
 
 function readJson(req: IncomingMessage, max = 4096): Promise<any> {
   return new Promise((resolve, reject) => {
@@ -24,52 +30,130 @@ function readJson(req: IncomingMessage, max = 4096): Promise<any> {
   });
 }
 
-export function startServer(opts: { host: string; port: number; appDir: string; state: State; db: Db; started: number; controlEnabled: boolean; setup?: SetupHandlers; command?: CommandHandler }) {
-  const { state, db } = opts;
-  const clients = new Set<ServerResponse>();
+export function startServer(opts: { host: string; port: number; appDir: string; state: State; db: Db; family: Family; started: number; controlEnabled: boolean; setup?: SetupHandlers; command?: CommandHandler }) {
+  const { state, db, family } = opts;
+  const clients = new Map<ServerResponse, Viewer>();
 
-  const send = (res: ServerResponse, code: number, body: unknown) => {
-    res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+  const send = (res: ServerResponse, code: number, body: unknown, headers: Record<string, string> = {}) => {
+    res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers });
     res.end(JSON.stringify(body));
   };
 
+  // `as` lets a parent on the hub PC preview the house exactly as one family member sees it.
+  const viewer = (req: IncomingMessage, as?: string | null): Viewer | null => {
+    const local = isLoopback(req.socket.remoteAddress);
+    if (local) {
+      const p = as ? family.get(as) : undefined;
+      return p ? { admin: p.role === 'admin', local, person: p } : { admin: true, local, person: null };
+    }
+    const m = /(?:^|;\s*)klein_device=([0-9a-f]{64})/.exec(req.headers.cookie ?? '');
+    const p = family.byToken(m?.[1]);
+    return p ? { admin: p.role === 'admin', local, person: p } : null;
+  };
+
+  const visible = (v: Viewer, e: Entity): boolean => {
+    if (v.admin) return true;
+    if (e.id.startsWith('vitrea.')) return family.can(v.person, false, e);
+    if (e.id === 'vitrea' || e.kind === 'internet') return true;            // needed to explain "the house is not answering"
+    if (e.group === 'media') return family.section(v.person, false, 'media');
+    return false;
+  };
+  const snapshot = (v: Viewer) => state.list().filter(e => visible(v, e));
+
   const broadcast = (event: string, data: unknown) => {
     const msg = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
-    for (const c of clients) c.write(msg);
+    for (const [c, v] of clients) {
+      if (event === 'log' && !v.admin) continue;
+      if (event === 'entity' && !visible(v, data as Entity)) continue;
+      c.write(msg);
+    }
   };
+  // Permissions or profiles changed: everyone gets a fresh picture of what they may see.
+  family.on('change', () => {
+    for (const [c, v] of clients) {
+      const p = v.person ? family.get(v.person.id) ?? null : null;
+      if (v.person && !p) { c.end(); clients.delete(c); continue; }
+      const nv: Viewer = v.person ? { admin: v.local ? p!.role === 'admin' : p!.role === 'admin', local: v.local, person: p } : v;
+      clients.set(c, nv);
+      c.write(`event: snapshot\ndata: ${JSON.stringify(snapshot(nv))}\n\n`);
+      c.write(`event: family\ndata: {}\n\n`);
+    }
+  });
 
   const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
     const p = url.pathname;
     try {
-      if (p === '/api/entities') return send(res, 200, state.list());
-      if (p === '/api/log') return send(res, 200, db.logs(Number(url.searchParams.get('limit') ?? 200)));
-      if (p === '/api/hosts') return send(res, 200, db.hosts());
-      if (p === '/api/history') return send(res, 200, db.history(String(url.searchParams.get('entity')), Number(url.searchParams.get('limit') ?? 200)));
-      if (p === '/api/health') return send(res, 200, { ok: true, started: opts.started, uptimeSec: Math.round(process.uptime()), entities: state.entities.size, control: opts.controlEnabled });
-      if (p === '/api/setup/vitrea' && req.method === 'POST') {
-        // Credentials can be entered only on the hub PC itself, never from another device on the network.
-        if (!isLoopback(req.socket.remoteAddress)) return send(res, 403, { ok: false, error: 'אפשר להגדיר רק מהמחשב של השרת' });
-        if (!opts.setup?.vitrea) return send(res, 404, { ok: false, error: 'not available' });
-        const b = await readJson(req);
-        const user = String(b.user ?? '').trim(), password = String(b.password ?? '');
-        if (!user || !password) return send(res, 400, { ok: false, error: 'חסר שם משתמש או סיסמה' });
-        return send(res, 200, await opts.setup.vitrea(user, password));
-      }
-      if (p === '/api/command') {
-        if (!opts.controlEnabled || !opts.command) return send(res, 403, { ok: false, error: 'השליטה כבויה בהגדרות (control.enabled)' });
-        if (req.method !== 'POST') return send(res, 405, { ok: false, error: 'POST only' });
-        // Until the app is opened to the home network with sign-in, commands are accepted only from this PC.
-        if (!isLoopback(req.socket.remoteAddress)) return send(res, 403, { ok: false, error: 'שליטה רק מהמחשב של השרת (בינתיים)' });
-        const b = await readJson(req);
-        return send(res, 200, await opts.command(String(b.entity ?? ''), String(b.action ?? ''), b.value === undefined ? undefined : Number(b.value)));
-      }
-      if (p === '/api/events') {
-        res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
-        res.write(`event: snapshot\ndata: ${JSON.stringify(state.list())}\n\n`);
-        clients.add(res);
-        req.on('close', () => clients.delete(res));
-        return;
+      if (p.startsWith('/api/')) {
+        // ---- open to everyone: pairing a phone, and "who am I" ----
+        if (p === '/api/pair' && req.method === 'POST') {
+          const b = await readJson(req);
+          const r = family.redeem(String(b.code ?? '').replace(/\D/g, ''), String(b.label ?? ''));
+          if (!r) return send(res, 400, { ok: false, error: 'הקוד שגוי או שפג תוקפו' });
+          return send(res, 200, { ok: true, person: family.publicPerson(r.person) },
+            { 'set-cookie': `${COOKIE}=${r.token}; Path=/; Max-Age=63072000; HttpOnly; SameSite=Lax` });
+        }
+        const v = viewer(req, url.searchParams.get('as'));
+        if (p === '/api/me') return send(res, 200, v
+          ? { paired: true, lan: !isLoopback(opts.host) && opts.host !== 'localhost', admin: v.admin, local: v.local, person: family.publicPerson(v.person), media: family.section(v.person, v.admin, 'media') }
+          : { paired: false });
+        if (!v) return send(res, 401, { ok: false, error: 'המכשיר הזה עוד לא צורף לבית' });
+
+        if (p === '/api/events') {
+          res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
+          res.write(`event: snapshot\ndata: ${JSON.stringify(snapshot(v))}\n\n`);
+          clients.set(res, v);
+          req.on('close', () => clients.delete(res));
+          return;
+        }
+        if (p === '/api/entities') return send(res, 200, snapshot(v));
+        if (p === '/api/health') return send(res, 200, { ok: true, started: opts.started, uptimeSec: Math.round(process.uptime()), entities: state.entities.size, control: opts.controlEnabled });
+        if (p === '/api/command') {
+          if (!opts.controlEnabled || !opts.command) return send(res, 403, { ok: false, error: 'השליטה כבויה בהגדרות (control.enabled)' });
+          if (req.method !== 'POST') return send(res, 405, { ok: false, error: 'POST only' });
+          const b = await readJson(req);
+          const id = String(b.entity ?? '');
+          const act = v.local && b.as ? viewer(req, String(b.as)) ?? v : v;
+          const e = state.entities.get(id);
+          if (!act.admin && !(e && visible(act, e))) return send(res, 403, { ok: false, error: 'אין לך הרשאה לפריט הזה' });
+          return send(res, 200, await opts.command(id, String(b.action ?? ''), b.value === undefined ? undefined : Number(b.value), act.person?.name ?? 'מחשב הבית'));
+        }
+
+        // ---- parents only from here ----
+        if (!v.admin) return send(res, 403, { ok: false, error: 'להורים בלבד' });
+        if (p === '/api/log') return send(res, 200, db.logs(Number(url.searchParams.get('limit') ?? 200)));
+        if (p === '/api/hosts') return send(res, 200, db.hosts());
+        if (p === '/api/history') return send(res, 200, db.history(String(url.searchParams.get('entity')), Number(url.searchParams.get('limit') ?? 200)));
+        if (p === '/api/family' && req.method === 'GET') return send(res, 200, family.admin());
+        if (p.startsWith('/api/family/') && req.method === 'POST') {
+          const b = await readJson(req);
+          const who = String(b.person ?? '');
+          try {
+            switch (p.slice('/api/family/'.length)) {
+              case 'person': return send(res, 200, { ok: true, id: family.upsert(b).id });
+              case 'remove': family.remove(who); return send(res, 200, { ok: true });
+              case 'perm':
+                if (b.room !== undefined) family.setRoom(who, String(b.room), !!b.allow);
+                else if (b.item !== undefined) family.setItem(who, String(b.item), !!b.allow);
+                else if (b.section !== undefined) family.setSection(who, String(b.section), !!b.allow);
+                else return send(res, 400, { ok: false, error: 'חסר מה לשנות' });
+                return send(res, 200, { ok: true });
+              case 'pair': return send(res, 200, { ok: true, ...family.pairCode(who) });
+              case 'unpair': family.unpair(who, String(b.device ?? '')); return send(res, 200, { ok: true });
+            }
+          } catch (e) { return send(res, 400, { ok: false, error: e instanceof Error ? e.message : String(e) }); }
+          return send(res, 404, { ok: false, error: 'not found' });
+        }
+        if (p === '/api/setup/vitrea' && req.method === 'POST') {
+          // Credentials can be entered only on the hub PC itself, never from another device on the network.
+          if (!v.local) return send(res, 403, { ok: false, error: 'אפשר להגדיר רק מהמחשב של השרת' });
+          if (!opts.setup?.vitrea) return send(res, 404, { ok: false, error: 'not available' });
+          const b = await readJson(req);
+          const user = String(b.user ?? '').trim(), password = String(b.password ?? '');
+          if (!user || !password) return send(res, 400, { ok: false, error: 'חסר שם משתמש או סיסמה' });
+          return send(res, 200, await opts.setup.vitrea(user, password));
+        }
+        return send(res, 404, { ok: false, error: 'not found' });
       }
       // static app files
       const rel = p === '/' ? 'index.html' : p.slice(1);
@@ -85,7 +169,7 @@ export function startServer(opts: { host: string; port: number; appDir: string; 
   });
 
   // keep SSE connections alive through proxies/sleepy browsers
-  setInterval(() => { for (const c of clients) c.write(': ping\n\n'); }, 25000).unref();
+  setInterval(() => { for (const c of clients.keys()) c.write(': ping\n\n'); }, 25000).unref();
 
   server.listen(opts.port, opts.host);
   return { server, broadcast };

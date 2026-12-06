@@ -16,7 +16,8 @@ import { SamsungAdapter } from './adapters/samsung.ts';
 import { CastAdapter } from './adapters/cast.ts';
 import { RtiAdapter } from './adapters/rti.ts';
 import { IppAdapter } from './adapters/ipp.ts';
-import { VitreaAdapter } from './adapters/vitrea.ts';
+import { VitreaAdapter, mapCatalog } from './adapters/vitrea.ts';
+import { Family } from './core/family.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const configDir = process.env.HOME_CONFIG ?? join(root, 'config');
@@ -33,12 +34,21 @@ const started = Date.now();
 const devices: DeviceConfig[] = config.devices;
 const critical = new Set(devices.filter(d => d.critical).map(d => d.id));
 
+// The list of rooms and items for permissions: from the saved house map, so it works even while the controller is offline.
+const catalog = () => {
+  const live = state.list().filter(e => e.id.startsWith('vitrea.')).map(e => ({ id: e.id, name: e.name, kind: e.kind, room: e.room ?? 'ללא חדר' }));
+  if (live.length) return live;
+  const f = join(dataDir, 'vitrea-map.json');
+  return existsSync(f) ? mapCatalog(JSON.parse(readFileSync(f, 'utf8'))) : [];
+};
+const family = new Family(dataDir, catalog);
+
 let vitrea: VitreaAdapter | undefined;
 const { broadcast } = startServer({
   host: config.server?.host ?? '127.0.0.1', port: config.server?.port ?? 8787,
-  appDir: join(root, 'app'), state, db, started, controlEnabled: !!config.control?.enabled,
+  appDir: join(root, 'app'), state, db, family, started, controlEnabled: !!config.control?.enabled,
   // Control is opened per device in home.json (control.devices). Every command is written to the event log.
-  command: async (entity, action, value) => {
+  command: async (entity, action, value, who) => {
     const dev = entity.split('.')[0];
     if (!(config.control?.devices ?? []).includes(dev)) return { ok: false, error: `השליטה ב-${dev} עוד לא נפתחה` };
     const name = state.entities.get(entity)?.name ?? entity;
@@ -46,7 +56,7 @@ const { broadcast } = startServer({
     try {
       res = dev === 'vitrea' && vitrea ? await vitrea.command(entity, action, value) : { ok: false, error: 'אין שליטה במכשיר הזה' };
     } catch (e) { res = { ok: false, error: e instanceof Error ? e.message : String(e) }; }
-    ctx.log(res.ok ? 'info' : 'warn', dev, `פקודה: ${name} · ${action}${value !== undefined ? ' ' + value : ''}${res.ok ? '' : ' · נכשל: ' + res.error}`);
+    ctx.log(res.ok ? 'info' : 'warn', dev, `${who}: ${name} · ${action}${value !== undefined ? ' ' + value : ''}${res.ok ? '' : ' · נכשל: ' + res.error}`);
     return res;
   },
   setup: {
@@ -65,9 +75,16 @@ const { broadcast } = startServer({
   },
 });
 
+// The console is a pipe to the supervisor's log file. If the supervisor is gone the pipe breaks; a failed
+// write must never come back as an error (on 6.12.2026 that loop wrote 1.9M log rows in 45 minutes).
+let consoleOk = true;
+process.stdout.on('error', () => { consoleOk = false; });
+process.stderr.on('error', () => { consoleOk = false; });
+const say = (line: string) => { if (!consoleOk) return; try { console.log(line); } catch { consoleOk = false; } };
+
 const ctx: HubContext = {
   update: (id, patch) => state.upsert(id, patch),
-  log: (level, source, msg) => { const row = db.addLog(level, source, msg); broadcast('log', row); console.log(`[${level}] ${source}: ${msg}`); },
+  log: (level, source, msg) => { const row = db.addLog(level, source, msg); broadcast('log', row); say(`[${level}] ${source}: ${msg}`); },
   secrets,
   dataDir,
   seenHost: (mac, ip, baseline) => db.seenHost(mac, ip, baseline),
@@ -111,5 +128,12 @@ ctx.log('info', 'hub', `המערכת עלתה · ${adapters.length} מתאמים
 const shutdown = () => { for (const a of adapters) { try { a.stop(); } catch { /* ignore */ } } process.exit(0); };
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
-process.on('uncaughtException', e => ctx.log('error', 'hub', `uncaught: ${e.message}`));
+let lastCrash = '', crashAt = 0;
+process.on('uncaughtException', (e: NodeJS.ErrnoException) => {
+  if (e.code === 'EPIPE') { consoleOk = false; return; }
+  if (e.code === 'EADDRINUSE') { say('another hub is already running on this port - exiting'); process.exit(2); }
+  if (e.message === lastCrash && Date.now() - crashAt < 60_000) return;      // never flood the log with one repeating error
+  lastCrash = e.message; crashAt = Date.now();
+  ctx.log('error', 'hub', `uncaught: ${e.message}`);
+});
 process.on('unhandledRejection', e => ctx.log('error', 'hub', `unhandled: ${e instanceof Error ? e.message : e}`));

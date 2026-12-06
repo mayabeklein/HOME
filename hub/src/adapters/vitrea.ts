@@ -29,6 +29,28 @@ const CATEGORY: Record<number, { kind: string; dimmable?: boolean }> = {
   15: { kind: 'boiler' }, 18: { kind: 'fan' },
 };
 
+export const SCENES_ROOM = 'תרחישים';
+export type CatalogItem = { id: string; name: string; kind: string; room: string; dimmable: boolean };
+const usableKey = (k: { cls: number; category: number; name: string }) =>
+  k.cls === 255 && k.category !== 0 && !/^N\d+-\d+( Pair)?$|^NA$/.test((k.name ?? '').trim());
+
+// Everything the house map offers (keys + scenarios), with the ids the app uses.
+// Also used by the family/permissions screen, so it works while the controller is disconnected.
+export function mapCatalog(map: { rooms: { id: number; name: string }[]; nodes: { id: number; room: number | null; keys: { key: number; name: string; category: number; cls: number; room: number | null }[] }[]; scenes: { id: number; name: string }[] }): CatalogItem[] {
+  const out: CatalogItem[] = [];
+  const roomName = new Map(map.rooms.map(r => [r.id, r.name]));
+  for (const node of map.nodes) {
+    for (const k of node.keys) {
+      if (!usableKey(k)) continue;
+      const cat = CATEGORY[k.category] ?? { kind: 'switch' };
+      const room = (k.room && roomName.get(k.room)) || (node.room !== null && roomName.get(node.room)) || 'ללא חדר';
+      out.push({ id: `vitrea.${node.id}.${k.key}`, kind: cat.kind, room, name: k.name || `מפסק ${node.id}/${k.key + 1}`, dimmable: !!cat.dimmable });
+    }
+  }
+  for (const s of map.scenes) out.push({ id: `vitrea.scene.${s.id}`, kind: 'scene', room: SCENES_ROOM, name: s.name || `תרחיש ${s.id}`, dimmable: false });
+  return out;
+}
+
 type Frame = { op: number; data: Buffer };
 type MapKey = { key: number; name: string; category: number; cls: number; room: number | null; raw: string };
 type VitreaMap = {
@@ -308,7 +330,7 @@ export class VitreaAdapter implements Adapter {
 
   // Physical keys only (class 255); category 0 = not in use.
   // "N3-1 Pair" = the second relay of a blind (driven through its partner key); "NA" = unused.
-  usable(k: MapKey): boolean { return k.cls === 255 && k.category !== 0 && !/^N\d+-\d+( Pair)?$|^NA$/.test((k.name ?? '').trim()); }
+  usable(k: MapKey): boolean { return usableKey(k); }
   keyId(node: number, key: number): string { return `vitrea.${node}.${key}`; }
   info(node: number, key: number) {
     const k = this.map?.nodes.find(n => n.id === node)?.keys.find(x => x.key === key);
@@ -316,20 +338,10 @@ export class VitreaAdapter implements Adapter {
   }
 
   publish(): void {
-    const roomName = new Map(this.map!.rooms.map(r => [r.id, r.name]));
-    for (const node of this.map!.nodes) {
-      for (const k of node.keys) {
-        if (!this.usable(k)) continue;
-        const cat = CATEGORY[k.category] ?? { kind: 'switch' };
-        const room = (k.room && roomName.get(k.room)) || (node.room !== null && roomName.get(node.room)) || 'ללא חדר';
-        this.ctx!.update(this.keyId(node.id, k.key), {
-          device: 'vitrea', kind: cat.kind, group: 'lights', online: true, room,
-          name: k.name || `מפסק ${node.id}/${k.key + 1}`, state: { dimmable: !!cat.dimmable },
-        });
-      }
-    }
-    for (const s of this.map!.scenes) {
-      this.ctx!.update(`vitrea.scene.${s.id}`, { device: 'vitrea', kind: 'scene', group: 'scenes', online: true, room: 'תרחישים', name: s.name || `תרחיש ${s.id}`, state: {} });
+    for (const it of mapCatalog(this.map!)) {
+      this.ctx!.update(it.id, it.kind === 'scene'
+        ? { device: 'vitrea', kind: 'scene', group: 'scenes', online: true, room: it.room, name: it.name, state: {} }
+        : { device: 'vitrea', kind: it.kind, group: 'lights', online: true, room: it.room, name: it.name, state: { dimmable: it.dimmable } });
     }
   }
 

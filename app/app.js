@@ -1,6 +1,10 @@
 'use strict';
 // Home app: live view of the hub over Server-Sent Events. Read-only in stage 1.
 const S = { entities: new Map(), logs: [], hosts: [], connected: false };
+// Who is looking: the hub PC is a parent; a paired phone is one family member. AS = a parent previewing someone's view.
+const ME = { paired: true, admin: true, local: true, lan: false, person: null, media: true };
+let AS = sessionStorage.getItem('klein_as') || '';
+const q = (sep = '?') => AS ? `${sep}as=${encodeURIComponent(AS)}` : '';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ago = ts => {
@@ -21,6 +25,7 @@ function showTab(t) {
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   document.querySelectorAll('.tab').forEach(s => s.classList.toggle('on', s.id === `tab-${t}`));
   if (t === 'net') loadHosts();
+  if (t === 'setup') loadFamily();
   if (location.hash !== `#${t}`) history.replaceState(null, '', `#${t}`);
   render();
 }
@@ -83,7 +88,24 @@ function printerCard(e) {
   return card(e, `<div class="meta">${esc(st.model || '')}${ink}</div>`, { on: st.printerState === 'idle', text: ps });
 }
 
+function greeting() { const h = new Date().getHours(); return h < 5 ? 'לילה טוב' : h < 12 ? 'בוקר טוב' : h < 17 ? 'צהריים טובים' : h < 21 ? 'ערב טוב' : 'לילה טוב'; }
+function renderHello() {
+  const lit = [...S.entities.values()].filter(e => e.kind === 'light' && e.state?.on).length;
+  const p = ME.person;
+  const mood = !S.connected ? 'מתחבר לבית…' : lit ? `${lit} אורות דולקים` : 'הבית שקט';
+  $('hello').innerHTML = `<div class="hello"><div><b>${greeting()}${p ? ', ' + esc(p.name) : ''}</b><small>${mood}</small></div>${p ? `<i class="me" style="background:${esc(p.color)}">${esc(p.initial)}</i>` : ''}</div>`;
+}
 function renderHome() {
+  renderHello();
+  if (!ME.admin) {   // a family member's home: their moments, nothing about the plumbing
+    const v = S.entities.get('vitrea');
+    const mine = [...S.entities.values()].filter(e => e.kind === 'scene').sort((x, y) => x.name.localeCompare(y.name, 'he'));
+    $('alerts').innerHTML = v && !v.online ? '<div class="alert"><div><b>הבית לא עונה כרגע</b>המפסקים בקיר עובדים כרגיל.</div></div>' : '';
+    $('summary').className = 'keys';
+    $('summary').innerHTML = mine.length ? mine.map(keyTile).join('') : '';
+    return;
+  }
+  $('summary').className = 'grid';
   const al = alerts();
   $('alerts').innerHTML = al.length
     ? al.map(a => `<div class="alert ${a.lvl}"><div><b>${esc(a.title)}</b>${esc(a.text || '')}</div></div>`).join('')
@@ -138,7 +160,7 @@ function renderLights() {
   const order = ([a], [b]) => (a === 'תרחישים') - (b === 'תרחישים') || a.localeCompare(b, 'he');
   $('lights').innerHTML = [...rooms.entries()].sort(order).map(([room, ks]) => {
     const lit = ks.filter(k => k.kind === 'light' && k.state?.on).length;
-    return `<div class="room"><h2>${esc(room)}${lit ? ` · ${lit} דולקים` : ''}</h2><div class="keys">${
+    return `<div class="room"><h2>${esc(room === 'תרחישים' ? 'רגעים' : room)}${lit ? ` · ${lit} דולקים` : ''}</h2><div class="keys">${
       ks.sort((a, b) => (KIND_ORDER[a.kind] || 9) - (KIND_ORDER[b.kind] || 9) || a.name.localeCompare(b.name, 'he')).map(keyTile).join('')
     }</div></div>`;
   }).join('');
@@ -148,33 +170,34 @@ S.pending = new Set();
 async function command(entity, action, value) {
   S.pending.add(entity); render();
   try {
-    const r = await (await fetch('/api/command', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ entity, action, value }) })).json();
+    const r = await (await fetch('/api/command', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ entity, action, value, as: AS || undefined }) })).json();
     if (!r.ok) toast(r.error || 'הפקודה נכשלה');
   } catch { toast('אין חיבור לשרת הבית'); }
   S.pending.delete(entity); render();
 }
 
-function toast(msg) {
+function toast(msg, good) {
   let t = document.getElementById('toast');
   if (!t) { t = document.createElement('div'); t.id = 'toast'; document.body.appendChild(t); }
-  t.textContent = msg; t.className = 'show';
+  t.textContent = msg; t.className = good ? 'show good' : 'show';
   clearTimeout(toast.t); toast.t = setTimeout(() => { t.className = ''; }, 3500);
 }
 
-$('lights').addEventListener('click', e => {
+document.querySelector('main').addEventListener('click', e => {
   if (e.target.matches('input[type=range]')) return;
   const btn = e.target.closest('[data-act]');
   const tile = e.target.closest('[data-id]');
-  if (!btn || !tile) return;
+  if (!btn || !tile || !tile.classList.contains('key')) return;
   const id = tile.dataset.id, act = btn.dataset.act;
   if (act === 'toggle') command(id, S.entities.get(id)?.state?.on ? 'off' : 'on');
   else command(id, act);
 });
-$('lights').addEventListener('pointerdown', e => { if (e.target.matches('input[type=range]')) interacting = true; });
+document.querySelector('main').addEventListener('pointerdown', e => { if (e.target.matches('input[type=range]')) interacting = true; });
 document.addEventListener('pointerup', () => { if (interacting) { interacting = false; setTimeout(render, 300); } });
-$('lights').addEventListener('change', e => {
+document.querySelector('main').addEventListener('change', e => {
   if (!e.target.matches('input[type=range]')) return;
-  const id = e.target.closest('[data-id]').dataset.id;
+  const id = e.target.closest('.key[data-id]')?.dataset.id;
+  if (!id) return;
   interacting = false;
   command(id, 'level', Number(e.target.value));
 });
@@ -229,6 +252,7 @@ function render() {
   pending = true;
   requestAnimationFrame(() => {
     pending = false;
+    if (!ME.paired) return;
     $('sub').textContent = S.connected ? `מעודכן · ${new Date().toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })}` : 'אין חיבור לשרת הבית · מנסה שוב…';
     $('live').classList.toggle('off', !S.connected);
     ({ home: renderHome, lights: renderLights, media: renderMedia, net: renderNet, log: renderLog, setup: renderSetup }[tab] || renderHome)();
@@ -244,8 +268,10 @@ async function loadLogs() {
 }
 
 function connect() {
-  const es = new EventSource('/api/events');
-  es.addEventListener('snapshot', ev => { S.entities = new Map(JSON.parse(ev.data).map(e => [e.id, e])); S.connected = true; loadLogs(); render(); });
+  if (connect.es) connect.es.close();
+  const es = connect.es = new EventSource('/api/events' + q());
+  es.addEventListener('family', () => { loadMe(); if (tab === 'setup') loadFamily(); });
+  es.addEventListener('snapshot', ev => { S.entities = new Map(JSON.parse(ev.data).map(e => [e.id, e])); S.connected = true; if (ME.admin) loadLogs(); render(); });
   es.addEventListener('entity', ev => { const e = JSON.parse(ev.data); S.entities.set(e.id, e); render(); });
   es.addEventListener('log', ev => { S.logs.unshift(JSON.parse(ev.data)); S.logs.length = Math.min(S.logs.length, 300); render(); });
   es.onopen = () => { S.connected = true; render(); };
@@ -253,6 +279,153 @@ function connect() {
 }
 
 setInterval(render, 30000);   // refresh relative times
-showTab(['home', 'lights', 'media', 'net', 'log', 'setup'].includes(tab) ? tab : 'home');
-connect();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+// ---------- who am I, roles, preview ----------
+async function loadMe() {
+  try { Object.assign(ME, await (await fetch('/api/me' + q())).json()); } catch { /* offline: keep last */ }
+  applyRole();
+}
+function applyRole() {
+  $('pairing').hidden = ME.paired;
+  document.querySelector('main').hidden = !ME.paired;
+  $('tabs').hidden = !ME.paired;
+  const hide = { media: !ME.media, net: !ME.admin, log: !ME.admin, setup: !ME.admin };
+  document.querySelectorAll('#tabs button').forEach(b => { b.hidden = !!hide[b.dataset.tab]; });
+  if (hide[tab]) showTab('home');
+  $('asbar').hidden = !AS;
+  if (AS) $('asbar').innerHTML = `תצוגת הבית של ${esc(ME.person?.name || '')} <button id="asback">חזרה לתצוגת הורה</button>`;
+  render();
+}
+async function viewAs(id) {
+  AS = id || '';
+  if (AS) sessionStorage.setItem('klein_as', AS); else sessionStorage.removeItem('klein_as');
+  S.entities = new Map();
+  await loadMe();
+  connect();
+  showTab(AS ? 'home' : 'setup');
+}
+$('asbar').addEventListener('click', e => { if (e.target.id === 'asback') viewAs(''); });
+
+$('pform').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  $('pbtn').disabled = true;
+  try {
+    const r = await (await fetch('/api/pair', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: $('pcode').value, label: /iPhone/.test(navigator.userAgent) ? 'iPhone' : /iPad/.test(navigator.userAgent) ? 'iPad' : 'מכשיר' }) })).json();
+    if (r.ok) { await loadMe(); connect(); } else $('pres').innerHTML = `<span class="bad-text">${esc(r.error || 'נכשל')}</span>`;
+  } catch { $('pres').innerHTML = '<span class="bad-text">אין חיבור לשרת הבית</span>'; }
+  $('pbtn').disabled = false;
+});
+
+// ---------- family: profiles, phones, permissions (parents only) ----------
+let FAM = null, sel = '', formFor = null, pairInfo = null;
+const openRooms = new Set();
+const post = async (path, body) => {
+  try {
+    const r = await (await fetch('/api/family/' + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
+    if (!r.ok) toast(r.error || 'השמירה נכשלה');
+    return r;
+  } catch { toast('אין חיבור לשרת הבית'); return { ok: false }; }
+};
+const age = birth => { if (!birth) return null; const b = new Date(birth), n = new Date(); let a = n.getFullYear() - b.getFullYear(); if (n < new Date(n.getFullYear(), b.getMonth(), b.getDate())) a--; return a; };
+const sw = (on, attrs) => `<button type="button" class="sw${on ? ' on' : ''}" role="switch" aria-checked="${on}" ${attrs}><i></i></button>`;
+const KIND = { light: 'אור', blind: 'תריס', scene: 'רגע', boiler: 'דוד', fan: 'מאוורר', button: 'כפתור', switch: 'מתג' };
+
+async function loadFamily() {
+  if (!ME.admin || AS) return;
+  try { FAM = await (await fetch('/api/family')).json(); } catch { return; }
+  if (sel !== 'new' && !FAM.people.some(p => p.id === sel)) sel = FAM.people[0]?.id || 'new';
+  renderFamily();
+}
+function renderFamily() {
+  if (!FAM) return;
+  $('fam-people').innerHTML = FAM.people.map(p => `<button class="person${p.id === sel ? ' on' : ''}" data-p="${esc(p.id)}"><i style="background:${esc(p.color)}">${esc(p.initial)}</i>${esc(p.name)}<small>${p.role === 'admin' ? 'הורה' : age(p.birth) ?? ''}</small></button>`).join('')
+    + `<button class="person add${sel === 'new' ? ' on' : ''}" data-p="new"><i>+</i>הוספה</button>`;
+  const p = FAM.people.find(x => x.id === sel);
+  if (formFor !== sel) { formFor = sel; pairInfo = null; renderProfile(p); }
+  renderPhones(p);
+  renderPerms(p);
+}
+function renderProfile(p) {
+  const v = p || { name: '', birth: '', role: 'child', initial: '', color: FAM.colors[FAM.people.length % FAM.colors.length] };
+  $('fam-profile').innerHTML = `<div class="card setup profile">
+    <div class="h">${p ? 'הכרטיס של ' + esc(p.name) : 'בן משפחה חדש'}</div>
+    <form id="fform" autocomplete="off">
+      <label>שם<input id="fname" value="${esc(v.name)}" maxlength="30" required dir="auto"></label>
+      <div class="two">
+        <label>תאריך לידה<input id="fbirth" type="date" value="${esc(v.birth)}"></label>
+        <label>אות בסמל האישי<input id="finitial" value="${esc(v.initial)}" maxlength="1" dir="auto"></label>
+      </div>
+      <label>תפקיד<select id="frole"><option value="admin"${v.role === 'admin' ? ' selected' : ''}>הורה · ניהול מלא</option><option value="child"${v.role !== 'admin' ? ' selected' : ''}>ילד/ה · לפי הרשאות</option></select></label>
+      <div class="lab">צבע אישי<div class="swatches" id="fcolor" data-c="${esc(v.color)}">${FAM.colors.map(c => `<button type="button" data-c="${c}" class="${c === v.color ? 'on' : ''}" style="background:${c}" aria-label="צבע"></button>`).join('')}</div></div>
+      <button type="submit">שמירה</button>
+    </form>
+    <div id="fam-phones"></div>
+    ${p ? `<div class="rowbtns">${p.role !== 'admin' ? '<button type="button" class="ghost" id="fview">תצוגת הבית של ' + esc(p.name) + '</button>' : ''}<button type="button" class="ghost danger" id="fdel">הסרה מהמשפחה</button></div>` : ''}
+  </div>`;
+}
+function renderPhones(p) {
+  const el = $('fam-phones');
+  if (!el) return;
+  if (!p) { el.innerHTML = ''; return; }
+  const list = p.devices.length
+    ? p.devices.map(d => `<div class="prow"><span>${esc(d.label)}<small>צורף ${time(d.created)} · נראה ${ago(d.lastSeen)}</small></span><button type="button" class="ghost" data-unpair="${esc(d.id)}">ניתוק</button></div>`).join('')
+    : '<div class="meta">עוד לא צורף נייד.</div>';
+  const pair = pairInfo && pairInfo.person === p.id && pairInfo.expires > Date.now()
+    ? `<div class="code"><bdi dir="ltr">${pairInfo.code.slice(0, 3)} ${pairInfo.code.slice(3)}</bdi><small>קוד חד-פעמי, בתוקף 10 דקות. פותחים את KLEIN בנייד של ${esc(p.name)} ומקלידים אותו.</small></div>`
+    : ME.lan ? '<button type="button" class="ghost" id="fpair">צירוף נייד</button>'
+    : '<div class="meta small">צירוף ניידים ייפתח כשנפתח את האפליקציה לרשת הבית (השלב הבא).</div>';
+  el.innerHTML = `<div class="lab">ניידים</div>${list}${pair}`;
+}
+function renderPerms(p) {
+  if (!p) { $('fam-perms').innerHTML = ''; return; }
+  if (p.role === 'admin') { $('fam-perms').innerHTML = `<div class="card"><div class="h">הרשאות</div><div class="meta">${esc(p.name)} רואה ושולט בכל הבית, כולל המסך הזה.</div></div>`; return; }
+  const allowed = new Set(p.allowed);
+  const last = r => r.name === 'תרחישים';
+  const rooms = [...FAM.rooms].sort((x, y) => last(x) - last(y) || x.name.localeCompare(y.name, 'he')).map(r => {
+    const moments = last(r);
+    const n = r.items.filter(i => allowed.has(i.id)).length;
+    const open = openRooms.has(r.name);
+    const items = open ? `<div class="pitems">${r.items.map(i => `<div class="prow"><span>${esc(i.name)}<small>${KIND[i.kind] || ''}</small></span>${sw(allowed.has(i.id), `data-item="${esc(i.id)}"`)}</div>`).join('')}</div>` : '';
+    return `<div class="proom${n ? ' lit' : ''}"><div class="prow head" data-open="${esc(r.name)}"><span><b>${esc(moments ? 'רגעים' : r.name)}</b><small>${n} מתוך ${r.items.length}${open ? '' : ' · לפירוט'}</small></span>${moments ? '' : sw(p.rooms.includes(r.name), `data-room="${esc(r.name)}"`)}</div>${items}</div>`;
+  }).join('');
+  $('fam-perms').innerHTML = `<h2>ההרשאות של ${esc(p.name)}</h2>
+    <div class="meta small" style="margin:0 4px 10px">מתג של חדר פותח את כל מה שבו. לחיצה על שם החדר פותחת פירוט, ושם אפשר להוסיף או להוריד פריט בודד. מה שסגור פשוט לא מופיע אצל ${esc(p.name)}. המפסקים בקיר עובדים תמיד.</div>
+    <div class="proom"><div class="prow head"><span><b>מדיה</b><small>טלוויזיות ורסיברים</small></span>${sw(!!p.sections.media, 'data-section="media"')}</div></div>
+    ${rooms || '<div class="empty">מפת הבית עוד לא נטענה.</div>'}`;
+}
+
+$('fam-people').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (b) { sel = b.dataset.p; renderFamily(); } });
+$('fam-profile').addEventListener('click', async e => {
+  const p = FAM?.people.find(x => x.id === sel);
+  const c = e.target.closest('#fcolor button');
+  if (c) { $('fcolor').dataset.c = c.dataset.c; $('fcolor').querySelectorAll('button').forEach(b => b.classList.toggle('on', b === c)); return; }
+  if (e.target.id === 'fview' && p) return viewAs(p.id);
+  if (e.target.id === 'fdel' && p && confirm(`להסיר את ${p.name} מהמשפחה? הניידים שלו/ה ינותקו.`)) { await post('remove', { person: p.id }); return; }
+  if (e.target.id === 'fpair' && p) { const r = await post('pair', { person: p.id }); if (r.ok) { pairInfo = { person: p.id, code: r.code, expires: r.expires }; renderPhones(p); } return; }
+  const u = e.target.closest('[data-unpair]');
+  if (u && p && confirm('לנתק את הנייד הזה?')) await post('unpair', { person: p.id, device: u.dataset.unpair });
+});
+$('fam-profile').addEventListener('submit', async e => {
+  e.preventDefault();
+  const r = await post('person', { id: sel === 'new' ? undefined : sel, name: $('fname').value, birth: $('fbirth').value, role: $('frole').value, initial: $('finitial').value, color: $('fcolor').dataset.c });
+  if (r.ok) { sel = r.id; formFor = null; toast('נשמר', true); loadFamily(); }
+});
+$('fam-perms').addEventListener('click', e => {
+  const s = e.target.closest('.sw');
+  if (s) {
+    const allow = s.getAttribute('aria-checked') !== 'true';
+    const d = s.dataset;
+    post('perm', { person: sel, allow, ...(d.room ? { room: d.room } : d.item ? { item: d.item } : { section: d.section }) });
+    return;
+  }
+  const h = e.target.closest('[data-open]');
+  if (h) { const r = h.dataset.open; openRooms.has(r) ? openRooms.delete(r) : openRooms.add(r); renderPerms(FAM.people.find(x => x.id === sel)); }
+});
+
+async function start() {
+  await loadMe();
+  showTab(['home', 'lights', 'media', 'net', 'log', 'setup'].includes(tab) ? tab : 'home');
+  if (ME.paired) connect();
+}
+start();

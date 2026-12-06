@@ -27,6 +27,8 @@
   <span id="live" class="live off" title="חיבור חי לשרת הבית"></span>
 </header>
 
+<div id="asbar" class="asbar" hidden></div>
+
 <nav class="tabs" id="tabs">
   <button data-tab="home" class="on">הבית</button>
   <button data-tab="lights">תאורה</button>
@@ -38,6 +40,7 @@
 
 <main>
   <section id="tab-home" class="tab on">
+    <div id="hello"></div>
     <div id="alerts"></div>
     <div id="summary" class="grid"></div>
   </section>
@@ -50,6 +53,10 @@
   </section>
   <section id="tab-log" class="tab"><div id="log" class="list"></div></section>
   <section id="tab-setup" class="tab">
+    <div id="fam-people" class="people"></div>
+    <div id="fam-profile"></div>
+    <div id="fam-perms"></div>
+    <h2>מערכת</h2>
     <div class="card setup">
       <div class="h">חיבור לבקר Vitrea (תאורה ותריסים)</div>
       <div id="vstatus" class="meta"></div>
@@ -63,6 +70,18 @@
     </div>
   </section>
 </main>
+
+<section id="pairing" class="pairing" hidden>
+  <div class="card setup">
+    <div class="h">ברוכים הבאים לבית קליין</div>
+    <div class="meta">כדי לצרף את המכשיר הזה, מבקשים מאמא או מאבא קוד צירוף ומקלידים אותו כאן.</div>
+    <form id="pform" autocomplete="off">
+      <label>קוד צירוף<input id="pcode" inputmode="numeric" pattern="[0-9 ]*" maxlength="7" autocomplete="one-time-code" required></label>
+      <button type="submit" id="pbtn">צירוף</button>
+    </form>
+    <div id="pres" class="meta"></div>
+  </div>
+</section>
 
 <footer class="foot">בית קליין · תאורה, תריסים ורגעים בשליטתכם · שאר המכשירים בקריאה · כל פעולה נרשמת ביומן הבית</footer>
 <script src="app.js"></script>
