@@ -20,10 +20,13 @@ const ON = 0x4f, OFF = 0x46;
 
 // Key category byte from key params (0x28) -> what it is in the house.
 const CATEGORY: Record<number, { kind: string; dimmable?: boolean }> = {
-  2: { kind: 'light' }, 13: { kind: 'light' }, 14: { kind: 'light' },
-  5: { kind: 'light', dimmable: true }, 10: { kind: 'light', dimmable: true },
-  3: { kind: 'blind' }, 11: { kind: 'blind' },
-  15: { kind: 'boiler' }, 18: { kind: 'fan' }, 4: { kind: 'button' },
+  // Values seen on the real box (2026-12-06): 1 = on/off light, 2 = dimmer (dimmer nodes 73-75),
+  // 3 = blind/curtain, 4 = AC / fireplace contact, 5 = bathroom heater, 7 = boiler.
+  1: { kind: 'light' }, 2: { kind: 'light', dimmable: true },
+  3: { kind: 'blind' }, 4: { kind: 'button' }, 5: { kind: 'switch' }, 7: { kind: 'boiler' },
+  // From the open-source client, not seen here:
+  10: { kind: 'light', dimmable: true }, 11: { kind: 'blind' }, 13: { kind: 'light' }, 14: { kind: 'light' },
+  15: { kind: 'boiler' }, 18: { kind: 'fan' },
 };
 
 type Frame = { op: number; data: Buffer };
@@ -151,8 +154,20 @@ export class VitreaAdapter implements Adapter {
   }
 
   static loginMessage(code: number): string {
-    return code === 2 ? 'שם משתמש או סיסמה שגויים'
+    return code === 2 ? 'הכניסה נדחתה: סיסמה שגויה, או שהמשתמש ננעל זמנית אחרי יותר מדי ניסיונות כניסה'
       : `הכניסה נדחתה (קוד ${code}) · אולי המשתמש כבר מחובר ממכשיר אחר. לאפליקציה צריך משתמש משלה.`;
+  }
+
+  // Login cool-down, kept on disk (see session()).
+  authFile(): string { return join(this.ctx!.dataDir, 'vitrea-auth.json'); }
+  authState(): { fails: number; notBefore: number } {
+    try {
+      const s = JSON.parse(readFileSync(this.authFile(), 'utf8'));
+      return { fails: Number(s.fails) || 0, notBefore: Number(s.notBefore) || 0 };
+    } catch { return { fails: 0, notBefore: 0 }; }
+  }
+  saveAuthState(s: { fails: number; notBefore: number }): void {
+    try { writeFileSync(this.authFile(), JSON.stringify(s)); } catch { /* the cool-down still holds in memory for this run */ }
   }
 
   // From the app's setup page: reconnect with the new user and report the login result.
@@ -177,8 +192,18 @@ export class VitreaAdapter implements Adapter {
     const ctx = this.ctx!;
     let retryMs = 6000;
     let reported = false;
+    let authRejected = false;
     const done = (r: LoginResult) => { if (report && !reported) { reported = true; report(r); } };
     try {
+      // After a rejected login the box locks the user, and every further attempt restarts the lock.
+      // The cool-down is kept on disk so a hub restart cannot send an early login either.
+      // A login the user starts from the setup page (report) goes out right away.
+      const hold = report ? 0 : this.authState().notBefore - Date.now();
+      if (hold > 0) {
+        this.dev(true, { status: 'login-failed', error: VitreaAdapter.loginMessage(2), retryAt: new Date(Date.now() + hold).toISOString() });
+        await sleep(hold);
+        if (g !== this.gen || this.stopped) return;
+      }
       const wait = this.lastLogin + 5000 - Date.now();   // the box needs >= 5s between logins
       if (wait > 0) await sleep(wait);
       if (g !== this.gen) return;
@@ -192,13 +217,17 @@ export class VitreaAdapter implements Adapter {
       const loginOk = r.op === OP.LOGIN || (r.op === OP.ACK && (r.data[0] ?? -1) === 0);
       if (!loginOk) {
         const msg = VitreaAdapter.loginMessage(r.data[0] ?? -1);
-        this.dev(true, { status: 'login-failed', error: msg });
-        ctx.log('warn', 'vitrea', msg);
+        const fails = this.authState().fails + 1;
+        retryMs = Math.min(20 * 60_000 * 2 ** (fails - 1), 2 * 60 * 60_000);   // 20, 40, 80, 120 minutes
+        this.saveAuthState({ fails, notBefore: Date.now() + retryMs });
+        authRejected = true;
+        this.dev(true, { status: 'login-failed', error: msg, retryAt: new Date(Date.now() + retryMs).toISOString() });
+        ctx.log('warn', 'vitrea', `${msg} · ניסיון הבא בעוד ${Math.round(retryMs / 60_000)} דקות`);
         done({ ok: false, error: msg });
         c.sock.destroy();
-        retryMs = 10 * 60 * 1000;           // do not hammer the controller with bad logins
         throw new Error(msg);
       }
+      this.saveAuthState({ fails: 0, notBefore: 0 });
       done({ ok: true });
       // same handshake as the official app
       await c.request(OP.VERSION).catch(() => null);
@@ -223,7 +252,7 @@ export class VitreaAdapter implements Adapter {
     } catch (e) {
       done({ ok: false, error: `אין תקשורת עם הבקר: ${errMsg(e)}` });
       if (!this.stopped && g === this.gen) {
-        if (retryMs !== 10 * 60 * 1000) this.dev(await tcpCheck(this.d.ip, this.d.port), { status: 'error', error: errMsg(e) });
+        if (!authRejected) this.dev(await tcpCheck(this.d.ip, this.d.port), { status: 'error', error: errMsg(e) });
         this.client?.sock.destroy();
         this.client = null;
         this.timers.push(setTimeout(() => void this.session(user, pass, g), retryMs));
@@ -278,7 +307,8 @@ export class VitreaAdapter implements Adapter {
   }
 
   // Physical keys only (class 255); category 0 = not in use.
-  usable(k: MapKey): boolean { return k.cls === 255 && k.category !== 0; }
+  // "N3-1 Pair" = the second relay of a blind (driven through its partner key); "NA" = unused.
+  usable(k: MapKey): boolean { return k.cls === 255 && k.category !== 0 && !/^N\d+-\d+( Pair)?$|^NA$/.test((k.name ?? '').trim()); }
   keyId(node: number, key: number): string { return `vitrea.${node}.${key}`; }
   info(node: number, key: number) {
     const k = this.map?.nodes.find(n => n.id === node)?.keys.find(x => x.key === key);
