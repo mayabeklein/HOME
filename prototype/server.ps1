@@ -5,6 +5,39 @@ param([int]$Port = 8787)
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $devices = Get-Content (Join-Path $root 'devices.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+. (Join-Path $root 'vitrea.ps1')
+$secretsPath = Join-Path $root 'secrets.local.json'   # NOT in the repo. Created by the user from secrets.example.json
+$vitreaMapPath = Join-Path $root 'vitrea-map.json'
+
+function Get-Secrets {
+    if (-not (Test-Path $secretsPath)) { return $null }
+    return Get-Content $secretsPath -Raw -Encoding UTF8 | ConvertFrom-Json
+}
+
+function Get-VitreaDetails($d, [switch]$Rebuild) {
+    $sec = Get-Secrets
+    if (-not $sec -or -not $sec.vitrea -or -not $sec.vitrea.user -or -not $sec.vitrea.password) { return [ordered]@{ note = 'no-credentials' } }
+    $sess = Connect-Vitrea $d.ip 11503 $sec.vitrea.user $sec.vitrea.password
+    try {
+        if ($Rebuild -or -not (Test-Path $vitreaMapPath)) {
+            $m = Get-VitreaMap $sess
+            [IO.File]::WriteAllText($vitreaMapPath, ($m | ConvertTo-Json -Depth 8), [Text.UTF8Encoding]::new($false))
+        }
+        $map = Get-Content $vitreaMapPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        $states = Get-VitreaStates $sess $map
+        $roomName = @{}; foreach ($r in $map.rooms) { $roomName[[int]$r.id] = $r.name }
+        $rooms = [ordered]@{}
+        foreach ($node in $map.nodes) {
+            $rn = if ($roomName.ContainsKey([int]$node.room)) { $roomName[[int]$node.room] } else { '' }
+            if (-not $rooms.Contains($rn)) { $rooms[$rn] = @() }
+            foreach ($k in $node.keys) {
+                $s = $states | Where-Object { $_.node -eq $node.id -and $_.key -eq $k.key } | Select-Object -First 1
+                $rooms[$rn] += [ordered]@{ node = $node.id; key = $k.key; name = $k.name; on = [bool]$s.on; level = $s.level }
+            }
+        }
+        return [ordered]@{ rooms = @($rooms.Keys | ForEach-Object { [ordered]@{ name = $_; keys = @($rooms[$_]) } }); mapBuilt = $map.built }
+    } finally { Close-Vitrea $sess }
+}
 
 # Only these commands may be sent to devices (whitelist)
 $MarantzCmds = @('PWON','PWSTANDBY','MVUP','MVDOWN','MUON','MUOFF','Z2ON','Z2OFF','Z2UP','Z2DOWN')
@@ -83,7 +116,7 @@ function Get-DeviceStatus($d) {
                 $html = Get-Http "http://$($d.ip)/"
                 $st.details = [ordered]@{ diagnostics = "http://$($d.ip)/" }
             }
-            'vitrea' { $st.details = [ordered]@{ note = 'vitrea-pending' } }
+            'vitrea' { $st.details = Get-VitreaDetails $d }
         }
     } catch { $st.details = @{ error = $_.Exception.Message } }
     return $st
@@ -113,6 +146,10 @@ while ($listener.IsListening) {
         }
         elseif ($path -eq '/api/status') {
             Send-Json $ctx @($devices | ForEach-Object { Get-DeviceStatus $_ })
+        }
+        elseif ($path -eq '/api/vitrea/remap' -and $ctx.Request.HttpMethod -eq 'POST') {
+            $d = $devices | Where-Object { $_.type -eq 'vitrea' } | Select-Object -First 1
+            Send-Json $ctx (Get-VitreaDetails $d -Rebuild)
         }
         elseif ($path -eq '/api/cmd' -and $ctx.Request.HttpMethod -eq 'POST') {
             $d = $devices | Where-Object { $_.id -eq $q['id'] } | Select-Object -First 1

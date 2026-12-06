@@ -37,6 +37,7 @@
 </header>
 <main>
   <h2>מערכות שמע ווידאו</h2><div class="grid" id="av"></div>
+  <h2>תאורה ותריסים</h2><div class="grid" id="lights"></div>
   <h2>בית חכם</h2><div class="grid" id="smart"></div>
   <h2>רשת</h2><div class="grid" id="net"></div>
 </main>
@@ -58,7 +59,10 @@ function details(d) {
     case 'samsung': return `<div class="kv">מצב: <b>${power(x.power)}</b> · ${esc(x.model)} · חיבור ${x.network==='wired'?'קווי':esc(x.network)}<br>שליטה מלאה תדרוש אישור חד-פעמי על המסך</div>`;
     case 'cast': return `<div class="kv">שם: <b>${esc(x.castName)}</b></div>`;
     case 'rti': return `<div class="kv">הבקר מחובר · <a href="${esc(x.diagnostics)}" target="_blank">דף אבחון</a></div>`;
-    case 'vitrea': return `<div class="kv">ה-Gateway זמין. כדי לשלוט באורות ובתריסים צריך את מפת המפסקים</div>`;
+    case 'vitrea':
+      if (x.note === 'no-credentials') return `<div class="kv">הבקר זמין. כדי לקרוא את מצב האורות צריך למלא שם משתמש וסיסמה בקובץ <span class="ip">secrets.local.json</span></div>`;
+      if (x.rooms) { const keys = x.rooms.flatMap(r => r.keys); return `<div class="kv">מחובר · <b>${keys.filter(k => k.on).length}</b> דולקים מתוך ${keys.length} מפסקים · ${x.rooms.length} חדרים</div><div class="btns"><button onclick="remap()">רענון מפת המפסקים</button></div>`; }
+      return `<div class="kv">הבקר זמין</div>`;
     default: return `<div class="kv">מחובר</div>`;
   }
 }
@@ -66,13 +70,26 @@ function details(d) {
 async function load() {
   document.getElementById('updated').textContent = 'בודק מכשירים…';
   const list = await (await fetch('/api/status')).json();
-  for (const g of ['av','smart','net']) document.getElementById(g).innerHTML = '';
+  for (const g of ['av','lights','smart','net']) document.getElementById(g).innerHTML = '';
+  const vit = list.find(d => d.type === 'vitrea');
+  const rooms = vit?.details?.rooms;
+  document.getElementById('lights').innerHTML = rooms ? rooms.map(r =>
+    `<div class="card"><div class="name">${esc(r.name || 'ללא חדר')}</div><div class="kv">${r.keys.map(k =>
+      `<div class="row"><span>${esc(k.name || ('מפסק ' + k.node + '/' + (k.key + 1)))}</span><span><b>${k.on ? 'דולק' : 'כבוי'}</b>${k.level > 0 && k.level < 100 ? ' · ' + k.level + '%' : ''}</span></div>`).join('')}</div></div>`).join('')
+    : `<div class="kv">${vit?.details?.error ? '<span class="err">' + esc(vit.details.error) + '</span>' : 'עדיין אין נתונים מ-Vitrea'}</div>`;
   for (const d of list) {
     document.getElementById(groups[d.type] || 'net').insertAdjacentHTML('beforeend',
       `<div class="card"><div class="row"><div><div class="name">${esc(d.name)}</div><div class="ip">${esc(d.ip)}</div></div><span class="dot ${d.online?'on':''}" title="${d.online?'מחובר':'לא מגיב'}"></span></div>${details(d)}</div>`);
   }
   const on = list.filter(d => d.online).length;
   document.getElementById('updated').textContent = `${on} מתוך ${list.length} מכשירים מחוברים · עודכן ${new Date().toLocaleTimeString('he-IL')}`;
+}
+
+async function remap() {
+  document.getElementById('updated').textContent = 'בונה מחדש את מפת המפסקים…';
+  const r = await fetch('/api/vitrea/remap', { method:'POST' });
+  if (!r.ok) alert('בניית המפה נכשלה');
+  load();
 }
 
 async function cmd(id, c) {
