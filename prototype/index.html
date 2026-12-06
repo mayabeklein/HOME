@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>הבית שלנו</title>
+<style>
+  :root { --bg:#f5f4f0; --card:#fff; --ink:#1d1d1b; --muted:#6b6b66; --line:#e4e2dc; --ok:#2f8f4e; --off:#b8b6ae; --accent:#2b5fd9; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#151514; --card:#1f1f1d; --ink:#f0efe9; --muted:#a3a29b; --line:#33322f; --ok:#4cc074; --off:#5c5b56; --accent:#7aa2ff; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family:"Segoe UI", Arial, sans-serif; }
+  header { padding:20px 16px 8px; max-width:1100px; margin:auto; display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
+  h1 { font-size:24px; margin:0; }
+  .sub { color:var(--muted); font-size:14px; }
+  main { max-width:1100px; margin:auto; padding:8px 16px 40px; }
+  h2 { font-size:16px; color:var(--muted); font-weight:600; margin:24px 0 10px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:12px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; }
+  .row { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  .name { font-weight:600; }
+  .ip { color:var(--muted); font-size:12px; direction:ltr; }
+  .dot { width:10px; height:10px; border-radius:50%; background:var(--off); flex:none; }
+  .dot.on { background:var(--ok); }
+  .kv { font-size:13px; color:var(--muted); margin-top:8px; line-height:1.6; }
+  .kv b { color:var(--ink); font-weight:600; }
+  .btns { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+  button { font:inherit; font-size:13px; border:1px solid var(--line); background:transparent; color:var(--ink); border-radius:8px; padding:6px 10px; cursor:pointer; }
+  button:hover { border-color:var(--accent); color:var(--accent); }
+  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .err { color:#c0392b; font-size:12px; margin-top:6px; }
+</style>
+</head>
+<body>
+<header>
+  <div><h1>הבית שלנו</h1><div class="sub" id="updated">טוען…</div></div>
+  <button class="primary" onclick="load()">רענון</button>
+</header>
+<main>
+  <h2>מערכות שמע ווידאו</h2><div class="grid" id="av"></div>
+  <h2>בית חכם</h2><div class="grid" id="smart"></div>
+  <h2>רשת</h2><div class="grid" id="net"></div>
+</main>
+<script>
+const groups = { marantz:'av', pioneer:'av', samsung:'av', cast:'av', rti:'smart', vitrea:'smart', network:'net' };
+const power = v => v === 'ON' ? 'דולק' : v === 'on' ? 'דולק' : (v === 'STANDBY' || v === 'OFF' || v === 'standby') ? 'כבוי' : (v ?? '—');
+const esc = s => String(s ?? '—').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+function details(d) {
+  const x = d.details || {};
+  if (x.error) return `<div class="err">${esc(x.error)}</div>`;
+  if (!d.online) return `<div class="kv">לא מגיב</div>`;
+  switch (d.type) {
+    case 'marantz': return `<div class="kv">חדר ראשי: <b>${power(x.power)}</b> · ${esc(x.input)} · ווליום <b>${esc(x.volume)}</b>${x.mute==='on'?' · מושתק':''}<br>אזור 2: <b>${power(x.z2power)}</b> · ${esc(x.z2input)} · ווליום ${esc(x.z2volume)}</div>
+      <div class="btns"><button onclick="cmd('${d.id}','PWON')">הדלקה</button><button onclick="cmd('${d.id}','PWSTANDBY')">כיבוי</button><button onclick="cmd('${d.id}','MVUP')">ווליום +</button><button onclick="cmd('${d.id}','MVDOWN')">ווליום −</button><button onclick="cmd('${d.id}','${x.mute==='on'?'MUOFF':'MUON'}')">${x.mute==='on'?'ביטול השתקה':'השתקה'}</button></div>
+      <div class="btns"><button onclick="cmd('${d.id}','Z2ON')">אזור 2 הדלקה</button><button onclick="cmd('${d.id}','Z2OFF')">אזור 2 כיבוי</button><button onclick="cmd('${d.id}','Z2UP')">אזור 2 +</button><button onclick="cmd('${d.id}','Z2DOWN')">אזור 2 −</button></div>`;
+    case 'pioneer': return `<div class="kv">מצב: <b>${power(x.power)}</b> · ${esc(x.input)} · ווליום <b>${esc(x.volume)}</b></div>
+      <div class="btns"><button onclick="cmd('${d.id}','PWR01')">הדלקה</button><button onclick="cmd('${d.id}','PWR00')">כיבוי</button><button onclick="cmd('${d.id}','MVLUP')">ווליום +</button><button onclick="cmd('${d.id}','MVLDOWN')">ווליום −</button></div>`;
+    case 'samsung': return `<div class="kv">מצב: <b>${power(x.power)}</b> · ${esc(x.model)} · חיבור ${x.network==='wired'?'קווי':esc(x.network)}<br>שליטה מלאה תדרוש אישור חד-פעמי על המסך</div>`;
+    case 'cast': return `<div class="kv">שם: <b>${esc(x.castName)}</b></div>`;
+    case 'rti': return `<div class="kv">הבקר מחובר · <a href="${esc(x.diagnostics)}" target="_blank">דף אבחון</a></div>`;
+    case 'vitrea': return `<div class="kv">ה-Gateway זמין. כדי לשלוט באורות ובתריסים צריך את מפת המפסקים</div>`;
+    default: return `<div class="kv">מחובר</div>`;
+  }
+}
+
+async function load() {
+  document.getElementById('updated').textContent = 'בודק מכשירים…';
+  const list = await (await fetch('/api/status')).json();
+  for (const g of ['av','smart','net']) document.getElementById(g).innerHTML = '';
+  for (const d of list) {
+    document.getElementById(groups[d.type] || 'net').insertAdjacentHTML('beforeend',
+      `<div class="card"><div class="row"><div><div class="name">${esc(d.name)}</div><div class="ip">${esc(d.ip)}</div></div><span class="dot ${d.online?'on':''}" title="${d.online?'מחובר':'לא מגיב'}"></span></div>${details(d)}</div>`);
+  }
+  const on = list.filter(d => d.online).length;
+  document.getElementById('updated').textContent = `${on} מתוך ${list.length} מכשירים מחוברים · עודכן ${new Date().toLocaleTimeString('he-IL')}`;
+}
+
+async function cmd(id, c) {
+  const r = await fetch(`/api/cmd?id=${encodeURIComponent(id)}&cmd=${encodeURIComponent(c)}`, { method:'POST' });
+  if (!r.ok) alert('הפקודה נכשלה');
+  setTimeout(load, 800);
+}
+load();
+</script>
+</body>
+</html>

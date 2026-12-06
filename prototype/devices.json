@@ -1,0 +1,14 @@
+[
+  { "id": "router",    "name": "ראוטר בזק HT-360AX",       "ip": "10.0.0.138", "type": "network", "port": 80 },
+  { "id": "mesh1",     "name": "Mesh בזק ERO1xS-Pro (1)",  "ip": "10.0.0.1",   "type": "network", "port": 80 },
+  { "id": "mesh2",     "name": "Mesh בזק ERO1xS-Pro (2)",  "ip": "10.0.0.3",   "type": "network", "port": 80 },
+  { "id": "cisco",     "name": "Cisco RV110W (ישן)",       "ip": "10.0.0.103", "type": "network", "port": 80 },
+  { "id": "netgear",   "name": "Netgear D6400 (ישן)",      "ip": "10.0.0.104", "type": "network", "port": 80 },
+  { "id": "rti",       "name": "בקר RTI – MASTER EYAL",    "ip": "10.0.0.120", "type": "rti",     "port": 80 },
+  { "id": "vitrea",    "name": "Vitrea – תאורה ותריסים",    "ip": "10.0.0.136", "type": "vitrea",  "port": 11502 },
+  { "id": "tv",        "name": "טלוויזיה Samsung 65\"",     "ip": "10.0.0.13",  "type": "samsung", "port": 8001 },
+  { "id": "cast",      "name": "Chromecast – חדר משפחה",    "ip": "10.0.0.2",   "type": "cast",    "port": 8008 },
+  { "id": "nr1605",    "name": "רסיבר Marantz NR1605",      "ip": "10.0.0.112", "type": "marantz", "port": 80 },
+  { "id": "sr5010",    "name": "רסיבר Marantz SR5010",      "ip": "10.0.0.113", "type": "marantz", "port": 80 },
+  { "id": "vsx933",    "name": "רסיבר Pioneer VSX-933",     "ip": "10.0.0.107", "type": "pioneer", "port": 60128 }
+]
