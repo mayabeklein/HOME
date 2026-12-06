@@ -23,6 +23,8 @@ let tab = location.hash.slice(1) || 'home';
 function showTab(t) {
   tab = t;
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  $('morebtn')?.classList.toggle('on', ['net', 'log', 'setup'].includes(t));
+  window.scrollTo(0, 0);
   document.querySelectorAll('.tab').forEach(s => s.classList.toggle('on', s.id === `tab-${t}`));
   if (t === 'net') { loadHosts(); loadAssets(); }
   if (t === 'setup') loadFamily();
@@ -30,7 +32,34 @@ function showTab(t) {
   if (location.hash !== `#${t}`) history.replaceState(null, '', `#${t}`);
   render();
 }
-$('tabs').addEventListener('click', e => { if (e.target.dataset.tab) showTab(e.target.dataset.tab); });
+// On a phone the tabs are a bar at the bottom of the screen: four main ones, the rest under "עוד".
+const ICON = {
+  home: '<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  lights: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/>',
+  media: '<path d="M3 5h18v12H3zM8 21h8"/>',
+  auto: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  net: '<path d="M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0M12 19.5h.01"/>',
+  log: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+  setup: '<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-3.5 3-6 7-6s7 2.5 7 6M16 4.5a3.5 3.5 0 0 1 0 7M18 14c2.5.6 4 2.5 4 6"/>',
+  more: '<path d="M5 12h.01M12 12h.01M19 12h.01"/>',
+};
+const svg = k => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
+(() => {
+  const tabs = $('tabs'), sheet = document.createElement('div');
+  sheet.className = 'moresheet';
+  tabs.querySelectorAll('button').forEach(b => { b.innerHTML = svg(b.dataset.tab) + `<span>${b.textContent}</span>`; if (['net', 'log', 'setup'].includes(b.dataset.tab)) sheet.appendChild(b); });
+  const more = document.createElement('button');
+  more.type = 'button'; more.id = 'morebtn'; more.className = 'morebtn'; more.innerHTML = svg('more') + '<span>עוד</span>';
+  tabs.append(more, sheet);
+})();
+$('tabs').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.id === 'morebtn') return $('tabs').classList.toggle('more');
+  $('tabs').classList.remove('more');
+  if (b.dataset.tab) showTab(b.dataset.tab);
+});
+document.addEventListener('click', e => { if (!e.target.closest('#tabs')) $('tabs').classList.remove('more'); });
 
 // ---------- alerts ----------
 function alerts() {
@@ -326,7 +355,8 @@ function applyRole() {
   $('shabbar').hidden = !(sb && sb.active);
   if (sb && sb.active) $('shabbar').innerHTML = `${sb.title === 'שבת' ? 'שבת שלום' : 'חג שמח · ' + esc(sb.title)} · ${sb.locked ? 'השליטה מהאפליקציה סגורה' : 'הבית במצב שבת'} עד <bdi dir="ltr">${new Date(sb.end).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })}</bdi>`;
   const hide = { media: !ME.media, auto: !ME.admin, net: !ME.admin, log: !ME.admin, setup: !ME.admin };
-  document.querySelectorAll('#tabs button').forEach(b => { b.hidden = !!hide[b.dataset.tab]; });
+  document.querySelectorAll('#tabs button[data-tab]').forEach(b => { b.hidden = !!hide[b.dataset.tab]; });
+  $('morebtn').hidden = hide.net && hide.log && hide.setup;
   if (hide[tab]) showTab('home');
   $('asbar').hidden = !AS;
   if (AS) $('asbar').innerHTML = `תצוגת הבית של ${esc(ME.person?.name || '')} <button id="asback">חזרה לתצוגת הורה</button>`;

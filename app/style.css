@@ -258,3 +258,34 @@ input, select, textarea { font-size:16px !important; }   /* below 16px iOS zooms
 .shab .prow { padding-inline:0; border-bottom:1px solid rgba(196,162,101,.12); }
 .shab .prow.plan small { margin:0; color:var(--stone); font-size:12.5px; white-space:nowrap; }
 .shab form { margin-top:12px; padding-top:12px; border-top:1px solid var(--line); }
+
+/* ---- tabs: icons belong to the phone bar only ---- */
+.tabs button svg, .morebtn { display:none; }
+.tabs button[hidden] { display:none !important; }
+.moresheet { display:contents; }
+
+/* ---- iPhone layout ---- */
+@media (max-width:640px) {
+  .top { padding:calc(10px + env(safe-area-inset-top)) 16px 8px; }
+  .monogram { width:34px; height:34px; }
+  .wordmark { font-size:19px; letter-spacing:.3em; }
+  .sub { font-size:11.5px; }
+  main { padding:0 12px calc(92px + env(safe-area-inset-bottom)); }
+  .foot { display:none; }
+  .grid { grid-template-columns:1fr; }
+  h2 { font-size:17px; }
+
+  .tabs { position:fixed; top:auto; bottom:0; inset-inline:0; z-index:20; display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:0;
+    padding:6px 6px calc(6px + env(safe-area-inset-bottom)); overflow:visible;
+    background:rgba(27,20,16,.94); -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px); border-top:1px solid var(--line); }
+  .tabs button, .tabs .morebtn { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; min-height:52px; padding:4px 2px;
+    background:none; border:0; border-radius:8px; color:var(--mute); font-size:11px; font-weight:400; }
+  .tabs button svg { display:block; }
+  .tabs button.on { background:none; color:var(--candle); font-weight:500; }
+  .moresheet { display:none; position:absolute; bottom:calc(100% + 8px); inset-inline:10px; grid-template-columns:repeat(3, 1fr); gap:6px; padding:10px;
+    background:rgba(36,27,21,.98); border:1px solid var(--hair); border-radius:12px; box-shadow:0 -10px 30px rgba(0,0,0,.5); }
+  .tabs.more .moresheet { display:grid; }
+  .moresheet button { min-height:64px; font-size:12.5px; color:var(--linen); }
+  .shabbar, .asbar { margin-inline:12px; }
+  #toast { bottom:calc(96px + env(safe-area-inset-bottom)); }
+}
