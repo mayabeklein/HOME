@@ -47,6 +47,27 @@ const catalog = () => {
   return existsSync(f) ? mapCatalog(JSON.parse(readFileSync(f, 'utf8'))) : [];
 };
 const family = new Family(dataDir, catalog);
+
+// The house by spaces (config/spaces.json) laid over the catalog; `can` leaves out what the viewer may not see.
+type CatItem = { id: string; name: string; kind: string; room: string };
+const spacesFor = (can: (it: CatItem) => boolean) => {
+  const f = join(root, 'config', 'spaces.json');
+  const cfg: { spaces?: { name: string; floor?: string; fav?: boolean; rooms?: string[]; items?: string[] }[]; moments?: { name: string; icon?: string; scenes?: string[] }[] } = existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : {};
+  const all = catalog() as CatItem[];
+  const out = (cfg.spaces ?? []).map(s => ({ name: s.name, floor: s.floor ?? '', fav: !!s.fav, items: [] as { id: string; name: string; kind: string }[] }));
+  const byItem = new Map<string, number>(), byRoom = new Map<string, number>();
+  (cfg.spaces ?? []).forEach((s, i) => { for (const n of s.items ?? []) byItem.set(n.trim(), i); for (const r of s.rooms ?? []) byRoom.set(r, i); });
+  for (const it of all) {
+    if (it.kind === 'scene' || !can(it)) continue;
+    let i = byItem.get(it.name.trim()) ?? byRoom.get(it.room);
+    if (i === undefined) { i = out.findIndex(s => s.name === it.room && s.floor === 'עוד'); if (i < 0) i = out.push({ name: it.room, floor: 'עוד', fav: false, items: [] }) - 1; }
+    out[i].items.push({ id: it.id, name: it.name, kind: it.kind });
+  }
+  const scenes = all.filter(it => it.kind === 'scene');
+  const moments = (cfg.moments ?? []).map(m => ({ name: m.name, icon: m.icon ?? '', steps: (m.scenes ?? []).map(n => scenes.find(s => s.name.trim() === n.trim())) }))
+    .filter(m => m.steps.length && m.steps.every(s => s && can(s))).map(m => ({ ...m, steps: m.steps.map(s => s!.id) }));
+  return { spaces: out.filter(s => s.items.length), moments };
+};
 const inventory = new Inventory(dataDir, secretsPath, devices);
 inventory.overlay(devices);
 
@@ -61,6 +82,7 @@ const { broadcast } = startServer({
   command: (entity, action, value, who) => runCommand(entity, action, value, who),
   schedules: () => schedules,
   shabbat: () => shabbat,
+  spaces: spacesFor,
   setup: {
     // Entered by the user on the hub PC. Tested against the controller first; saved locally only on success.
     vitrea: async (user, password) => {

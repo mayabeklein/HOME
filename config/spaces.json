@@ -1,0 +1,26 @@
+{
+  "_": "The house the way people live in it. A space gathers switches from one or more Vitrea rooms ('rooms'), plus single items by their exact name ('items', wins over the room). Anything not listed appears under its Vitrea room name. A moment runs Vitrea scenarios by their exact names, in order.",
+  "spaces": [
+    { "name": "סלון", "floor": "קומת קרקע", "fav": true, "rooms": ["סלון אחורי"], "items": ["מזגן סלון", "קמין"] },
+    { "name": "מטבח ופינת אוכל", "floor": "קומת קרקע", "fav": true, "rooms": ["מטבח"] },
+    { "name": "כניסה ואורחים", "floor": "קומת קרקע", "rooms": ["כניסה לבית"] },
+    { "name": "מדרגות ומעברים", "floor": "קומת קרקע", "rooms": ["מעבר קרקע", "מדרגות ביניים", "מדרגות קומת חדרים", "מדרגות מרתף"] },
+    { "name": "חדר הורים", "floor": "קומת חדרים", "fav": true, "rooms": ["הורים כניסה", "מתג מאיה", "מתג איל"], "items": ["מזגן הורים"] },
+    { "name": "דניאל", "floor": "קומת חדרים", "rooms": ["דניאל כניסה", "דניאל מקלחת"], "items": ["מזגן דניאל"] },
+    { "name": "אמה", "floor": "קומת חדרים", "rooms": ["חדר אמה"], "items": ["מזגן אמה"] },
+    { "name": "קאי", "floor": "קומת חדרים", "rooms": ["חדר קאי"], "items": ["מזגן קאי"] },
+    { "name": "מקלחת ילדים ומשפחה", "floor": "קומת חדרים", "rooms": ["מקלחת ילדים"], "items": ["מזגן משפחה"] },
+    { "name": "משרד", "floor": "קומת חדרים", "rooms": ["משרד מאיה"] },
+    { "name": "גינה ובריכה", "floor": "בחוץ", "fav": true, "rooms": ["קיר קמין", "מתג בריכה ארון חשמל"], "items": ["מאור גינה"] },
+    { "name": "מטבחון חוץ", "floor": "בחוץ", "rooms": ["מטבחון חוץ"] },
+    { "name": "מחסן", "floor": "מרתף", "rooms": ["מחסן"] }
+  ],
+  "moments": [
+    { "name": "כיבוי אורות", "icon": "moon", "scenes": ["כיבוי תאורה כללי"] },
+    { "name": "אירוח", "icon": "glass", "scenes": ["תרחיש אורחים"] },
+    { "name": "תריסים למטה", "icon": "blind", "scenes": ["הורדת תריסים כל הבית"] },
+    { "name": "כיבוי מזגנים", "icon": "ac", "scenes": ["כיבוי מזגנים כללי"] },
+    { "name": "לילה טוב", "icon": "bed", "scenes": ["כיבוי תאורה כללי", "הורדת תריסים כל הבית"] },
+    { "name": "יוצאים", "icon": "door", "scenes": ["כיבוי תאורה כללי", "כיבוי מזגנים כללי"] }
+  ]
+}

@@ -18,42 +18,33 @@
 <body>
 <header class="top">
   <div class="brand">
-    <svg class="monogram" width="46" height="46" viewBox="0 0 100 100" aria-hidden="true">
-      <circle cx="50" cy="50" r="46" fill="none" stroke="#C4A265" stroke-width="1"/>
-      <circle cx="50" cy="50" r="41" fill="none" stroke="#C4A265" stroke-width=".5"/>
-      <text x="50" y="66" text-anchor="middle" font-family="Cormorant Garamond, Garamond, Georgia, serif" font-size="50" fill="#F6F0E4">K</text>
-      <circle cx="50" cy="14.5" r="2.2" fill="#F4C98A"/>
-    </svg>
     <div>
       <div class="wordmark">KLEIN</div>
-      <div id="sub" class="sub">מתחבר…</div>
+      <div class="subline"><span id="live" class="live off" title="חיבור חי לשרת הבית"></span><span id="sub" class="sub">מתחבר…</span></div>
     </div>
   </div>
-  <span id="live" class="live off" title="חיבור חי לשרת הבית"></span>
+  <div class="topbtns">
+    <button type="button" class="round" id="bell" aria-label="התראות"></button>
+    <button type="button" class="round avatar" id="meb" aria-label="ניהול">K</button>
+  </div>
 </header>
 
 <div id="asbar" class="asbar" hidden></div>
 <div id="shabbar" class="shabbar" hidden></div>
 
-<nav class="tabs" id="tabs">
-  <button data-tab="home" class="on">הבית</button>
-  <button data-tab="lights">תאורה</button>
-  <button data-tab="media">מדיה</button>
-  <button data-tab="auto">תזמון</button>
-  <button data-tab="net">רשת</button>
-  <button data-tab="log">יומן</button>
-  <button data-tab="setup">משפחה</button>
-</nav>
-
 <main>
+  <div id="crumb" class="hero" hidden></div>
   <section id="tab-home" class="tab on">
-    <div id="hello"></div>
-    <div id="alerts"></div>
-    <div id="summary" class="grid"></div>
+    <div id="hello" class="hero"></div>
+    <div id="chips" class="chips"></div>
+    <h2 id="moments-h" hidden>רגעים <small>לחיצה אחת, כל הבית</small></h2>
+    <div id="moments" class="moments" hidden></div>
+    <h2 id="favs-h" hidden>המרחבים שלי <small>כוכב בתוך מרחב מוסיף אותו לכאן</small></h2>
+    <div id="favs" class="spaces"></div>
   </section>
-  <section id="tab-lights" class="tab"><div id="lights"></div></section>
+  <section id="tab-spaces" class="tab"><div id="allspaces"></div></section>
   <section id="tab-media" class="tab"><div id="media" class="grid"></div></section>
-  <section id="tab-auto" class="tab"><div id="shab"></div><h2>תזמונים רגילים</h2><div id="auto"></div></section>
+  <section id="tab-auto" class="tab"><div id="day" class="day"></div><div id="shab"></div><h2>תזמונים רגילים</h2><div id="auto"></div></section>
   <section id="tab-net" class="tab">
     <div id="netdev" class="grid"></div>
     <h2>ציוד הבית</h2>
@@ -94,6 +85,9 @@
   </div>
 </section>
 
+<nav class="tabs" id="tabs"></nav>
+<div class="veil" id="veil"></div>
+<div class="sheet" id="sheet"></div>
 <footer class="foot">בית קליין · תאורה, תריסים, רגעים ומדיה בשליטתכם · כל פעולה נרשמת ביומן הבית</footer>
 <script src="app.js"></script>
 </body>

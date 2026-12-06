@@ -18,48 +18,54 @@ const time = ts => new Date(ts).toLocaleString('he-IL', { day: '2-digit', month:
 const CRITICAL = new Set(['router', 'mesh1', 'mesh2', 'rti', 'vitrea', 'internet']);
 const POWER = { on: 'פועל', standby: 'כבוי (המתנה)' };
 
-// ---------- tabs ----------
+// ---------- navigation ----------
 let tab = location.hash.slice(1) || 'home';
+if (tab === 'lights') tab = 'spaces';
+const PI = {
+  home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  spaces: '<rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.5-4.5"/>',
+  media: '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8"/>',
+  auto: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  light: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.6.6 1 1.5 1 2.5h6c0-1 .4-1.9 1-2.5A6 6 0 0 0 12 3z"/>',
+  blind: '<path d="M3 4h18M6 4v16h12V4M6 9h12M6 14h12"/>',
+  ac: '<path d="M12 3v18M4.5 7.5l15 9M19.5 7.5l-15 9"/>', button: '<path d="M12 3v18M4.5 7.5l15 9M19.5 7.5l-15 9"/>',
+  boiler: '<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>',
+  switch: '<path d="M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-9z"/>',
+  fan: '<circle cx="12" cy="12" r="2"/><path d="M12 10c-1-4 1-7 3-7s2 4-1 7M14 12c4-1 7 1 7 3s-4 2-7-1M12 14c1 4-1 7-3 7s-2-4 1-7M10 12c-4 1-7-1-7-3s4-2 7 1"/>',
+  bell: '<path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0"/>', power: '<path d="M12 4v8M7 6.5a7 7 0 1 0 10 0"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>',
+  moon: '<path d="M20 14A8 8 0 0 1 10 4a8 8 0 1 0 10 10z"/>', door: '<path d="M13 4h6v16h-6M3 12h10M9 8l4 4-4 4"/>',
+  film: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 4v16M16 4v16M4 9h4M4 15h4M16 9h4M16 15h4"/>',
+  glass: '<path d="M7 3h10l-1 7a4 4 0 0 1-8 0zM12 14v6M8 21h8"/>',
+  sofa: '<path d="M5 11V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v3M3 12a2 2 0 0 1 4 0v3h10v-3a2 2 0 0 1 4 0v5H3zM6 17v2M18 17v2"/>',
+  bed: '<path d="M3 18v-7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v7M3 15h18M7 9V7h4v2M3 18v2M21 18v2"/>',
+  star: '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8L3.5 9.7l5.9-.8z"/>',
+  up: '<path d="M6 15l6-6 6 6"/>', down: '<path d="M6 9l6 6 6-6"/>', stop: '<rect x="7" y="7" width="10" height="10" rx="1.5"/>',
+  net: '<path d="M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0M12 19.5h.01"/>',
+  log: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+  setup: '<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-3.5 3-6 7-6s7 2.5 7 6M16 4.5a3.5 3.5 0 0 1 0 7M18 14c2.5.6 4 2.5 4 6"/>',
+};
+const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${PI[n] || PI.light}</svg>`;
+const TITLES = { spaces: ['מרחבים', 'כל מה שיש בחדר במקום אחד: אור, תריסים, אקלים'], media: ['מדיה', ''], auto: ['היום בבית', 'מה הבית עושה לבד, לפי השעון והשמש'], net: ['רשת וציוד', ''], log: ['יומן הבית', 'מי הפעיל מה ומתי'], setup: ['משפחה והרשאות', ''] };
+$('tabs').innerHTML = [['home', 'הבית'], ['spaces', 'מרחבים'], null, ['media', 'מדיה'], ['auto', 'היום']]
+  .map(n => n ? `<button type="button" data-tab="${n[0]}">${ic(n[0])}<span>${n[1]}</span></button>` : `<button type="button" class="askbtn" id="ask" aria-label="פקודה מהירה">${ic('search')}</button>`).join('');
 function showTab(t) {
   tab = t;
-  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
-  $('morebtn')?.classList.toggle('on', ['net', 'log', 'setup'].includes(t));
+  document.querySelectorAll('#tabs button[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   window.scrollTo(0, 0);
   document.querySelectorAll('.tab').forEach(s => s.classList.toggle('on', s.id === `tab-${t}`));
+  const ti = TITLES[t];
+  $('crumb').hidden = !ti;
+  if (ti) $('crumb').innerHTML = `<h1>${ti[0]}</h1>${ti[1] ? `<p>${ti[1]}</p>` : ''}`;
   if (t === 'net') { loadHosts(); loadAssets(); }
   if (t === 'setup') loadFamily();
   if (t === 'auto') loadAuto();
   if (location.hash !== `#${t}`) history.replaceState(null, '', `#${t}`);
   render();
 }
-// On a phone the tabs are a bar at the bottom of the screen: four main ones, the rest under "עוד".
-const ICON = {
-  home: '<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
-  lights: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/>',
-  media: '<path d="M3 5h18v12H3zM8 21h8"/>',
-  auto: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-  net: '<path d="M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0M12 19.5h.01"/>',
-  log: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
-  setup: '<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-3.5 3-6 7-6s7 2.5 7 6M16 4.5a3.5 3.5 0 0 1 0 7M18 14c2.5.6 4 2.5 4 6"/>',
-  more: '<path d="M5 12h.01M12 12h.01M19 12h.01"/>',
-};
-const svg = k => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
-(() => {
-  const tabs = $('tabs'), sheet = document.createElement('div');
-  sheet.className = 'moresheet';
-  tabs.querySelectorAll('button').forEach(b => { b.innerHTML = svg(b.dataset.tab) + `<span>${b.textContent}</span>`; if (['net', 'log', 'setup'].includes(b.dataset.tab)) sheet.appendChild(b); });
-  const more = document.createElement('button');
-  more.type = 'button'; more.id = 'morebtn'; more.className = 'morebtn'; more.innerHTML = svg('more') + '<span>עוד</span>';
-  tabs.append(more, sheet);
-})();
-$('tabs').addEventListener('click', e => {
-  const b = e.target.closest('button');
-  if (!b) return;
-  if (b.id === 'morebtn') return $('tabs').classList.toggle('more');
-  $('tabs').classList.remove('more');
-  if (b.dataset.tab) showTab(b.dataset.tab);
-});
-document.addEventListener('click', e => { if (!e.target.closest('#tabs')) $('tabs').classList.remove('more'); });
+$('tabs').addEventListener('click', e => { const b = e.target.closest('button[data-tab]'); if (b) { closeSheet(); showTab(b.dataset.tab); } });
+
 
 // ---------- alerts ----------
 function alerts() {
@@ -135,110 +141,231 @@ function printerCard(e) {
   return card(e, `<div class="meta">${esc(st.model || '')}${ink}</div>`, { on: st.printerState === 'idle', text: ps });
 }
 
+// ---------- the house by spaces: home, spaces, moments, quick command ----------
+function isKey(e) { return e.id.startsWith('vitrea.'); }
 function greeting() { const h = new Date().getHours(); return h < 5 ? 'לילה טוב' : h < 12 ? 'בוקר טוב' : h < 17 ? 'צהריים טובים' : h < 21 ? 'ערב טוב' : 'לילה טוב'; }
-function renderHello() {
-  const lit = [...S.entities.values()].filter(e => e.kind === 'light' && e.state?.on).length;
-  const p = ME.person;
-  const mood = !S.connected ? 'מתחבר לבית…' : lit ? `${lit} אורות דולקים` : 'הבית שקט';
-  $('hello').innerHTML = `<div class="hello"><div><b>${greeting()}${p ? ', ' + esc(p.name) : ''}</b><small>${mood}</small></div>${p ? `<i class="me" style="background:${esc(p.color)}">${esc(p.initial)}</i>` : ''}</div>`;
+// The layout (which switch belongs to which space, and the moments) comes from the hub, already cut to what this person may see.
+let LAY = { spaces: [], moments: [] };
+async function loadSpaces() { try { LAY = await (await fetch('/api/spaces' + q())).json(); render(); } catch { /* offline: keep last */ } }
+const live = it => S.entities.get(it.id);
+const isOn = it => !!live(it)?.state?.on;
+const isOpen = it => it.kind === 'blind' && (live(it)?.state?.position ?? 0) > 0;
+const GROUPS = {
+  lights: { f: it => it.kind === 'light' && isOn(it), icon: 'light', label: 'אורות', title: 'אורות דולקים' },
+  heat: { f: it => (it.kind === 'switch' || it.kind === 'fan') && isOn(it), icon: 'switch', label: 'חימום', title: 'חימום ומאווררים פועלים' },
+  boil: { f: it => it.kind === 'boiler' && isOn(it), icon: 'boiler', label: 'דודים', title: 'דודים פועלים' },
+  blinds: { f: isOpen, icon: 'blind', label: 'תריסים פתוחים', title: 'תריסים פתוחים' },
+};
+const inGroup = k => LAY.spaces.flatMap(s => s.items.filter(GROUPS[k].f).map(it => ({ it, s })));
+const hasKind = f => LAY.spaces.some(s => s.items.some(f));
+const vitreaOk = () => S.entities.get('vitrea')?.state?.status === 'connected';
+// favourite spaces are personal: kept on this device; until chosen, the house's suggestion
+function favNames() { try { const f = JSON.parse(localStorage.getItem('klein_fav') || 'null'); if (Array.isArray(f)) return f; } catch { /* ignore */ } return LAY.spaces.filter(s => s.fav).map(s => s.name); }
+function toggleFav(name) { const f = favNames(); localStorage.setItem('klein_fav', JSON.stringify(f.includes(name) ? f.filter(n => n !== name) : [...f, name])); render(); }
+
+function spaceTile(s) {
+  const li = s.items.filter(it => it.kind === 'light'), on = li.filter(isOn).length;
+  const other = s.items.filter(it => it.kind !== 'light' && it.kind !== 'blind' && isOn(it));
+  const parts = [on ? `${on} אורות` : '', ...other.map(it => it.name.split(' ')[0])].filter(Boolean);
+  const lit = on || other.length;
+  const glow = li.length ? Math.min(1, on / li.length + (on ? .25 : 0)) : other.length ? .4 : 0;
+  return `<div class="space ${lit ? 'lit' : ''}" style="--g:${glow}" data-space="${esc(s.name)}" role="button" tabindex="0"><span class="nm">${esc(s.name)}</span><span class="st">${esc(parts.join(' · ') || (vitreaOk() ? 'שקט' : 'לא מחובר'))}</span>${lit ? `<button type="button" class="pw" data-pw="${esc(s.name)}" aria-label="כיבוי הכול ב${esc(s.name)}">${ic('power')}</button>` : ''}</div>`;
 }
 function renderHome() {
-  renderHello();
-  if (!ME.admin) {   // a family member's home: their moments, nothing about the plumbing
-    const v = S.entities.get('vitrea');
-    const mine = [...S.entities.values()].filter(e => e.kind === 'scene').sort((x, y) => x.name.localeCompare(y.name, 'he'));
-    $('alerts').innerHTML = v && !v.online ? '<div class="alert"><div><b>הבית לא עונה כרגע</b>המפסקים בקיר עובדים כרגיל.</div></div>' : '';
-    $('summary').className = 'keys';
-    $('summary').innerHTML = mine.length ? mine.map(keyTile).join('') : '';
-    return;
-  }
-  $('summary').className = 'grid';
-  const al = alerts();
-  $('alerts').innerHTML = al.length
-    ? al.map(a => `<div class="alert ${a.lvl}"><div><b>${esc(a.title)}</b>${esc(a.text || '')}</div></div>`).join('')
-    : `<div class="alert ok"><div><b>הכל תקין</b>כל המערכות עונות.</div></div>`;
-  const list = [...S.entities.values()].filter(e => !isKey(e));
-  const on = list.filter(e => e.online).length;
-  const lights = [...S.entities.values()].filter(e => e.kind === 'light');
-  const media = list.filter(e => e.group === 'media');
-  const playing = media.filter(e => e.online && e.state?.power === 'on').map(e => e.name);
-  const inet = S.entities.get('internet');
-  const net = S.entities.get('network');
-  $('summary').innerHTML = [
-    `<div class="card"><div class="h">מערכות</div><div class="big">${on}/${list.length}</div><div class="meta">עונות כרגע</div></div>`,
-    `<div class="card"><div class="h"><span class="dot ${inet?.online ? '' : 'bad'}"></span>אינטרנט</div><div class="big">${inet ? (inet.online ? 'מחובר' : 'מנותק') : '–'}</div><div class="meta">${inet?.online ? `תגובה ${inet.state?.latencyMs ?? '–'} ms` : inet ? `מאז ${time(inet.changed)}` : ''}</div></div>`,
-    `<div class="card"><div class="h">תאורה</div><div class="big">${lights.length ? lights.filter(l => l.state?.on).length + ' דולקים' : '–'}</div><div class="meta">${lights.length ? `מתוך ${lights.length}` : 'ממתין לחיבור Vitrea'}</div></div>`,
-    `<div class="card"><div class="h">מדיה פעילה</div><div class="big">${playing.length}</div><div class="meta">${esc(playing.join(' · ') || 'הכל כבוי')}</div></div>`,
-    `<div class="card"><div class="h">מכשירים ברשת</div><div class="big">${net?.state?.count ?? '–'}</div><div class="meta">${net?.state?.lastScan ? 'סריקה ' + ago(net.state.lastScan) : ''}</div></div>`,
-  ].join('');
+  const p = ME.person, c = Object.fromEntries(Object.keys(GROUPS).map(k => [k, inGroup(k).length]));
+  const media = [...S.entities.values()].filter(e => e.group === 'media' && e.online && e.state?.power === 'on').length;
+  const line = !S.connected ? 'מתחבר לבית…' : !LAY.spaces.length ? '' : !vitreaOk() ? 'התאורה והתריסים לא מחוברים כרגע · המפסקים בקיר עובדים כרגיל'
+    : [c.lights ? `${c.lights} אורות דולקים` : 'כל האורות כבויים', c.boil ? 'דוד פועל' : '', c.heat ? `${c.heat} חימום פועל` : ''].filter(Boolean).join(' · ');
+  $('hello').innerHTML = `<h1>${greeting()}${p ? ', ' + esc(p.name) : ''}</h1><p>${esc(line)}</p>`;
+  const chip = (k, icon, n, t) => `<button type="button" class="chip ${n ? 'lit' : ''}" data-chip="${k}">${ic(icon)}<b>${n}</b>${t}</button>`;
+  $('chips').innerHTML = Object.entries(GROUPS).filter(([k]) => k !== 'heat' && k !== 'boil' || hasKind(it => k === 'boil' ? it.kind === 'boiler' : it.kind === 'switch' || it.kind === 'fan'))
+    .filter(() => LAY.spaces.length).map(([k, g]) => chip(k, g.icon, c[k], g.label)).join('') + (ME.media ? chip('media', 'media', media, 'מדיה') : '');
+  const ok = vitreaOk();
+  $('moments-h').hidden = $('moments').hidden = !LAY.moments.length;
+  $('moments').innerHTML = LAY.moments.map((m, i) => `<button type="button" class="moment ${ok ? '' : 'na'} ${S.pending.has('moment' + i) ? 'ran' : ''}" data-moment="${i}">${ic(m.icon)}<span>${esc(m.name)}</span></button>`).join('');
+  const fav = favNames(), mine = LAY.spaces.filter(s => fav.includes(s.name));
+  $('favs-h').hidden = !LAY.spaces.length;
+  $('favs').innerHTML = (mine.length ? mine : LAY.spaces.slice(0, 4)).map(spaceTile).join('');
+}
+function renderSpaces() {
+  $('allspaces').innerHTML = LAY.spaces.length
+    ? [...new Set(LAY.spaces.map(s => s.floor))].map(f => `<div class="floor">${esc(f)}</div><div class="spaces">${LAY.spaces.filter(s => s.floor === f).map(spaceTile).join('')}</div>`).join('')
+    : `<div class="empty">המרחבים יופיעו כאן ברגע שהשרת יכיר את מפת הבית מבקר ה-Vitrea.</div>`;
+}
+function renderChrome() {
+  const n = bellList().length, p = ME.person;
+  $('bell').innerHTML = ic('bell') + (n ? `<span class="n">${n}</span>` : '');
+  $('meb').textContent = p ? p.initial : 'K';
+  $('meb').style.background = p ? p.color : '';
+  if (SHEET) renderSheet();
+}
+function bellList() {
+  if (ME.admin) return alerts();
+  const v = S.entities.get('vitrea');
+  return v && !v.online ? [{ lvl: 'bad', title: 'הבית לא עונה כרגע', text: 'המפסקים בקיר עובדים כרגיל.' }] : [];
 }
 
-// ---------- lights, blinds, scenarios (Vitrea) ----------
-function isKey(e) { return e.id.startsWith('vitrea.'); }
-let interacting = false;   // do not redraw under the user's finger while a slider is dragged
-const KIND_ORDER = { light: 1, fan: 2, boiler: 3, blind: 4, button: 5, switch: 6, scene: 7 };
-
-function keyTile(k) {
-  const st = k.state || {};
-  const pend = S.pending.has(k.id) ? ' pend' : '';
-  if (k.kind === 'blind') {
-    const pos = st.moving ? 'בתנועה…' : typeof st.position === 'number' ? (st.position >= 100 ? 'פתוח' : st.position <= 0 ? 'סגור' : `פתוח ${st.position}%`) : '–';
-    return `<div class="key blind${pend}" data-id="${esc(k.id)}">${esc(k.name)}<small>${pos}</small>
-      <div class="btns"><button data-act="open">פתיחה</button><button data-act="stop">עצירה</button><button data-act="close">סגירה</button></div></div>`;
-  }
-  if (k.kind === 'scene') return `<div class="key scene${pend}" data-id="${esc(k.id)}" data-act="run">${esc(k.name)}<small>הפעלה</small></div>`;
-  if (k.kind === 'button') return `<div class="key${pend}">${esc(k.name)}<small>כפתור</small></div>`;
-  const label = { boiler: st.on ? 'הדוד דולק' : 'הדוד כבוי', fan: st.on ? 'פועל' : 'כבוי' }[k.kind] || (st.on ? 'דולק' : 'כבוי');
-  const lvl = st.dimmable && st.on && st.level > 0 && st.level <= 100 ? ` · ${st.level}%` : '';
-  const slider = st.dimmable ? `<input type="range" min="1" max="100" value="${st.on && st.level > 0 && st.level <= 100 ? st.level : 50}" data-act="level">` : '';
-  return `<div class="key ${st.on ? 'on' : ''} tap${pend}" data-id="${esc(k.id)}" data-act="toggle">${esc(k.name)}<small>${label}${lvl}</small>${slider}</div>`;
+// ---------- tiles ----------
+function itemTile(it) {
+  const e = live(it), st = e?.state || {}, pend = S.pending.has(it.id) ? ' pend' : '';
+  const icon = it.kind === 'light' ? 'light' : it.kind;
+  if (!e || it.kind === 'button') return `<div class="tile na" ${e ? '' : `data-it="${esc(it.id)}"`}><span class="r1"><span class="tn">${esc(it.name)}</span>${ic(icon)}</span><span class="ts">${e ? 'מהמפסק בקיר' : 'לא מחובר'}</span></div>`;
+  const dim = !!st.dimmable, lvl = st.on && st.level > 0 && st.level <= 100 ? st.level : 0;
+  const txt = st.on ? (dim && lvl ? `${lvl}%` : it.kind === 'light' ? 'דולק' : 'פועל') : 'כבוי';
+  return `<button type="button" class="tile ${st.on ? 'on' : ''} ${dim ? 'dim' : ''}${pend}" data-it="${esc(it.id)}">${dim ? `<span class="fill" style="width:${st.on ? lvl || 100 : 0}%"></span>` : ''}<span class="r1"><span class="tn">${esc(it.name)}</span>${ic(icon)}</span><span class="ts">${txt}${dim ? ' · גרירה לעמעום' : ''}</span></button>`;
+}
+function blindRow(it) {
+  const e = live(it), st = e?.state || {}, pos = typeof st.position === 'number' ? st.position : null;
+  const txt = !e ? 'לא מחובר' : st.moving ? 'בתנועה…' : pos === null ? '' : pos >= 100 ? 'פתוח' : pos <= 0 ? 'סגור' : `פתוח ${pos}%`;
+  const b = (act, i, label) => `<button type="button" data-bl="${esc(it.id)}|${act}" aria-label="${label}" ${e ? '' : 'disabled'}>${ic(i)}</button>`;
+  return `<div class="srow ${S.pending.has(it.id) ? 'pend' : ''}"><div class="rn"><b>${esc(it.name)}</b><span>${txt}</span>${pos === null ? '' : `<div class="pbar"><i style="width:${pos}%"></i></div>`}</div><div class="tri">${b('open', 'up', 'פתיחה')}${b('stop', 'stop', 'עצירה')}${b('close', 'down', 'סגירה')}</div></div>`;
 }
 
-function renderLights() {
-  if (interacting) return;
-  const keys = [...S.entities.values()].filter(e => isKey(e));
-  if (!keys.length) {
-    const v = S.entities.get('vitrea');
-    $('lights').innerHTML = `<div class="empty">התאורה, התריסים והתרחישים יופיעו כאן ברגע שהשרת יתחבר לבקר ה-Vitrea.<br>${v?.state?.status === 'no-credentials' ? 'הבקר עונה, וחסר רק משתמש ייעודי לאפליקציה. מזינים אותו בלשונית "הגדרות".' : esc(v?.state?.error || '')}</div>`;
+// ---------- sheets ----------
+let SHEET = null, drag = null;
+function openSheet(type, id) { SHEET = { type, id }; const el = $('sheet'); el.innerHTML = ''; el.className = 'sheet on ' + type; renderSheet(); el.scrollTop = 0; $('veil').classList.add('on'); }
+function closeSheet() { SHEET = null; $('sheet').classList.remove('on'); $('veil').classList.remove('on'); }
+function renderSheet() {
+  if (!SHEET || drag) return;
+  const el = $('sheet'), top = el.scrollTop, head = (h, p, btn = '') => `<div class="grab"></div><div class="shead"><div><h3>${h}</h3>${p ? `<p>${p}</p>` : ''}</div>${btn}</div>`;
+  if (SHEET.type === 'space') {
+    const s = LAY.spaces.find(x => x.name === SHEET.id);
+    if (!s) return closeSheet();
+    const li = s.items.filter(it => it.kind === 'light'), bl = s.items.filter(it => it.kind === 'blind'), cl = s.items.filter(it => it.kind !== 'light' && it.kind !== 'blind');
+    const anyOn = s.items.some(isOn), fav = favNames().includes(s.name);
+    el.innerHTML = head(esc(s.name), li.length ? `${li.filter(isOn).length} מתוך ${li.length} אורות דולקים` : '',
+      `<div class="hbtns"><button type="button" class="star ${fav ? 'on' : ''}" data-fav="${esc(s.name)}" aria-label="${fav ? 'להסיר מהמרחבים שלי' : 'להוסיף למרחבים שלי'}">${ic('star')}</button>${anyOn ? `<button type="button" class="pbtn solid" data-alloff="${esc(s.name)}">כיבוי הכול</button>` : ''}</div>`)
+      + (li.length ? `<div class="sec">תאורה</div><div class="tiles">${li.map(itemTile).join('')}</div>` : '')
+      + (bl.length ? `<div class="sec">תריסים ווילונות</div>${bl.map(blindRow).join('')}` : '')
+      + (cl.length ? `<div class="sec">אקלים ומים חמים</div><div class="tiles">${cl.map(itemTile).join('')}</div>` : '');
+  } else if (SHEET.type === 'chip') {
+    const g = GROUPS[SHEET.id], list = inGroup(SHEET.id);
+    el.innerHTML = head(g.title, list.length ? `${list.length} בכל הבית` : 'אין כרגע', list.length ? `<button type="button" class="pbtn solid" data-chipoff="${SHEET.id}">${SHEET.id === 'blinds' ? 'סגירת הכול' : 'כיבוי הכול'}</button>` : '')
+      + [...new Set(list.map(r => r.s.name))].map(n => `<div class="sec">${esc(n)}</div>${SHEET.id === 'blinds' ? list.filter(r => r.s.name === n).map(r => blindRow(r.it)).join('') : `<div class="tiles">${list.filter(r => r.s.name === n).map(r => itemTile(r.it)).join('')}</div>`}`).join('');
+  } else if (SHEET.type === 'ask') {
+    if (!$('q')) { el.innerHTML = `<div class="grab"></div><input class="ask-in" id="q" placeholder="מה לעשות? למשל: דוד, סלון, תריס" autocomplete="off" enterkeyhint="search"><div id="results"></div>`; $('q').addEventListener('input', renderSheet); setTimeout(() => $('q')?.focus(), 250); }
+    const qv = $('q').value.trim();
+    const hits = [
+      ...LAY.moments.map((m, i) => ({ t: m.name, d: 'רגע', i: m.icon, a: `data-moment="${i}"`, e: 'הפעלה', top: 1 })),
+      ...LAY.spaces.map(s => ({ t: s.name, d: s.floor, i: 'spaces', a: `data-space="${esc(s.name)}"`, e: 'פתיחה' })),
+      ...LAY.spaces.flatMap(s => s.items.filter(it => it.kind !== 'button').map(it => it.kind === 'blind'
+        ? { t: it.name, d: s.name, i: 'blind', on: isOpen(it), a: `data-bl="${esc(it.id)}|${isOpen(it) ? 'close' : 'open'}"`, e: isOpen(it) ? 'סגירה' : 'פתיחה' }
+        : { t: it.name, d: s.name, i: it.kind, on: isOn(it), a: `data-it="${esc(it.id)}"`, e: isOn(it) ? 'כיבוי' : 'הדלקה' })),
+      ...(ME.media ? [...S.entities.values()].filter(e => e.group === 'media').map(e => ({ t: e.name, d: 'מדיה', i: 'media', on: e.state?.power === 'on', a: 'data-go="media"', e: 'פתיחה' })) : []),
+      ...(ME.admin ? [['משפחה והרשאות', 'setup'], ['רשת וציוד', 'net'], ['יומן הבית', 'log'], ['שעון שבת ותזמונים', 'auto']].map(r => ({ t: r[0], d: 'ניהול', i: r[1], a: `data-go="${r[1]}"`, e: 'פתיחה' })) : []),
+    ].filter(h => !qv ? h.top : (h.t + ' ' + h.d).includes(qv)).slice(0, 14);
+    $('results').innerHTML = hits.map(h => `<button type="button" class="res ${h.on ? 'on' : ''}" ${h.a}>${ic(h.i)}<div><b>${esc(h.t)}</b><span>${esc(h.d)}</span></div><em>${h.e}</em></button>`).join('') || `<p class="none">${qv ? 'לא נמצא' : 'מקלידים שם של חדר, אור, תריס או מכשיר'}</p>`;
     return;
+  } else if (SHEET.type === 'alerts') {
+    const al = bellList();
+    el.innerHTML = head('דורש תשומת לב', al.length ? '' : 'הכול תקין, כל המערכות עונות') + al.map(a => `<div class="srow ${a.lvl}"><div class="rn"><b>${esc(a.title)}</b><span>${esc(a.text || '')}</span></div></div>`).join('');
+  } else if (SHEET.type === 'me') {
+    const p = ME.person;
+    el.innerHTML = head(p ? esc(p.name) : 'מחשב הבית', ME.admin ? 'ניהול הבית' : '')
+      + (ME.admin ? [['setup', 'משפחה והרשאות', 'כרטיסים, ניידים, מה כל ילד רואה'], ['net', 'רשת וציוד', 'מכשירים, רישום הציוד, גישה מרחוק'], ['log', 'יומן הבית', 'מי הפעיל מה ומתי'], ['auto', 'שעון שבת ותזמונים', 'תוכנית השבת, זמנים, כיבוי אוטומטי']]
+        .map(r => `<button type="button" class="srow go" data-go="${r[0]}">${ic(r[0])}<div class="rn"><b>${r[1]}</b><span>${r[2]}</span></div></button>`).join('')
+        : '<p class="none">כוכב בראש כל מרחב מוסיף אותו ל"מרחבים שלי" במסך הבית.</p>');
   }
-  const rooms = new Map();
-  for (const l of keys) { const r = l.room || 'ללא חדר'; if (!rooms.has(r)) rooms.set(r, []); rooms.get(r).push(l); }
-  const order = ([a], [b]) => (a === 'תרחישים') - (b === 'תרחישים') || a.localeCompare(b, 'he');
-  $('lights').innerHTML = [...rooms.entries()].sort(order).map(([room, ks]) => {
-    const lit = ks.filter(k => k.kind === 'light' && k.state?.on).length;
-    return `<div class="room"><h2>${esc(room === 'תרחישים' ? 'רגעים' : room)}${lit ? ` · ${lit} דולקים` : ''}</h2><div class="keys">${
-      ks.sort((a, b) => (KIND_ORDER[a.kind] || 9) - (KIND_ORDER[b.kind] || 9) || a.name.localeCompare(b.name, 'he')).map(keyTile).join('')
-    }</div></div>`;
-  }).join('');
+  el.scrollTop = top;
+}
+
+// ---------- actions ----------
+async function toggleItem(id) {
+  const e = S.entities.get(id);
+  if (!e) return toast('התאורה והתריסים לא מחוברים כרגע');
+  const was = !!e.state?.on;
+  if (await command(id, was ? 'off' : 'on')) toast(`${e.name}: ${was ? 'כובה' : 'הודלק'}`, true, () => command(id, was ? 'on' : 'off'));
+}
+async function turnOff(list, done) {
+  let n = 0;
+  for (const it of list) if (await command(it.id, it.kind === 'blind' ? 'close' : 'off')) n++;
+  if (n) toast(done, true);
+}
+async function runMoment(i) {
+  const m = LAY.moments[i];
+  if (!m) return;
+  if (!vitreaOk()) return toast('התאורה והתריסים לא מחוברים כרגע');
+  S.pending.add('moment' + i); render();
+  let ok = true;
+  for (const id of m.steps) ok = await command(id, 'run') && ok;
+  S.pending.delete('moment' + i); render();
+  if (ok) toast(`"${m.name}" הופעל`, true);
+}
+let dragged = false;
+document.addEventListener('click', e => {
+  if (dragged) { dragged = false; return; }
+  const t = s => e.target.closest(s);
+  let b;
+  if (t('#toast button')) { const u = toast.undo; toast.undo = null; $('toast').className = ''; if (u) u(); return; }
+  if (t('#veil')) return closeSheet();
+  if (t('#ask')) return openSheet('ask');
+  if (t('#bell')) return openSheet('alerts');
+  if (t('#meb')) return openSheet('me');
+  if (b = t('[data-go]')) { closeSheet(); return showTab(b.dataset.go); }
+  if (b = t('[data-fav]')) { toggleFav(b.dataset.fav); return renderSheet(); }
+  if (b = t('[data-pw]')) { const s = LAY.spaces.find(x => x.name === b.dataset.pw); return turnOff(s.items.filter(isOn), `${s.name}: הכול כובה`); }
+  if (b = t('[data-alloff]')) { const s = LAY.spaces.find(x => x.name === b.dataset.alloff); return turnOff(s.items.filter(isOn), `${s.name}: הכול כובה`); }
+  if (b = t('[data-chipoff]')) return turnOff(inGroup(b.dataset.chipoff).map(r => r.it), 'בוצע בכל הבית');
+  if (b = t('[data-moment]')) { if (SHEET?.type === 'ask') closeSheet(); return runMoment(+b.dataset.moment); }
+  if (b = t('[data-bl]')) { const [id, act] = b.dataset.bl.split('|'); return S.entities.get(id) ? command(id, act) : toast('התאורה והתריסים לא מחוברים כרגע'); }
+  if (b = t('[data-it]')) return toggleItem(b.dataset.it);
+  if (b = t('[data-chip]')) return b.dataset.chip === 'media' ? showTab('media') : openSheet('chip', b.dataset.chip);
+  if (b = t('[data-space]')) return openSheet('space', b.dataset.space);
+});
+// dimming: drag sideways on a dimmable light
+document.addEventListener('pointerdown', e => { const el = e.target.closest('.tile.dim'); if (el) drag = { el, x0: e.clientX, moved: false, id: el.dataset.it }; });
+document.addEventListener('pointermove', e => {
+  if (!drag) return;
+  if (!drag.moved && Math.abs(e.clientX - drag.x0) < 10) return;
+  drag.moved = true; drag.el.classList.add('drag', 'on');
+  const r = drag.el.getBoundingClientRect(), rtl = getComputedStyle(drag.el).direction === 'rtl';
+  drag.lvl = Math.max(1, Math.min(100, Math.round((rtl ? r.right - e.clientX : e.clientX - r.left) / r.width * 100)));
+  drag.el.querySelector('.fill').style.width = drag.lvl + '%'; drag.el.querySelector('.ts').textContent = drag.lvl + '%';
+});
+const endDrag = () => { const d = drag; drag = null; if (d?.moved) { dragged = true; setTimeout(() => { dragged = false; }, 60); command(d.id, 'level', d.lvl); } else if (d) render(); };
+document.addEventListener('pointerup', endDrag);
+document.addEventListener('pointercancel', () => { drag = null; render(); });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeSheet();
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && ME.paired) { e.preventDefault(); openSheet('ask'); }
+  if (e.key === 'Enter' && e.target.matches?.('.space')) e.target.click();
+  if (e.key === 'Enter' && e.target.id === 'q') $('results').querySelector('button')?.click();
+});
+
+// ---------- today in the house (top of the timetable screen) ----------
+function renderDay() {
+  if (!AUTO?.sun) return;
+  const hm = t => new Date(t).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }), now = Date.now(), day = 86400000;
+  const when = t => { const d = Math.floor((new Date(t).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / day); return d === 0 ? '' : d === 1 ? 'מחר' : new Date(t).toLocaleDateString('he-IL', { weekday: 'long' }); };
+  const ev = [{ at: AUTO.sun.sunrise, n: 'זריחה' }, { at: AUTO.sun.sunset, n: 'שקיעה' }, ...AUTO.rules.filter(r => r.enabled && r.next).map(r => ({ at: r.next, n: r.name })), { at: now, n: 'עכשיו', now: true }];
+  const w = SHAB?.window;
+  if (w) ev.push({ at: w.start, n: `כניסת ${w.title}`, d: SHAB.settings.enabled ? '' : 'שעון השבת כבוי כרגע' }, { at: w.end, n: `צאת ${w.title}` });
+  $('day').innerHTML = ev.sort((a, b) => a.at - b.at).map(x => `<div class="ev ${x.now ? 'now' : ''} ${x.at < now ? 'past' : ''}"><time>${hm(x.at)}</time><b>${esc(x.n)}</b><span>${esc([when(x.at), x.d].filter(Boolean).join(' · '))}</span></div>`).join('');
 }
 
 S.pending = new Set();
 async function command(entity, action, value) {
   S.pending.add(entity); render();
+  let ok = false;
   try {
     const r = await (await fetch('/api/command', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ entity, action, value, as: AS || undefined }) })).json();
-    if (!r.ok) toast(r.error || 'הפקודה נכשלה');
+    ok = !!r.ok;
+    if (!ok) toast(r.error || 'הפקודה נכשלה');
   } catch { toast('אין חיבור לשרת הבית'); }
   S.pending.delete(entity); render();
+  return ok;
 }
 
-function toast(msg, good) {
+function toast(msg, good, undo) {
   let t = document.getElementById('toast');
   if (!t) { t = document.createElement('div'); t.id = 'toast'; document.body.appendChild(t); }
-  t.textContent = msg; t.className = good ? 'show good' : 'show';
-  clearTimeout(toast.t); toast.t = setTimeout(() => { t.className = ''; }, 3500);
+  t.innerHTML = `<span>${esc(msg)}</span>${undo ? '<button type="button">ביטול</button>' : ''}`;
+  t.className = good ? 'show good' : 'show'; toast.undo = undo || null;
+  clearTimeout(toast.t); toast.t = setTimeout(() => { t.className = ''; toast.undo = null; }, undo ? 5000 : 3500);
 }
 
-document.querySelector('main').addEventListener('click', e => {
-  if (e.target.matches('input[type=range]')) return;
-  const btn = e.target.closest('[data-act]');
-  const tile = e.target.closest('[data-id]');
-  if (!btn || !tile || !tile.classList.contains('key')) return;
-  const id = tile.dataset.id, act = btn.dataset.act;
-  if (act === 'toggle') command(id, S.entities.get(id)?.state?.on ? 'off' : 'on');
-  else command(id, act);
-});
+
+
 $('media').addEventListener('click', e => {
   const b = e.target.closest('button[data-m]'), card = e.target.closest('[data-media]');
   if (!b || !card) return;
@@ -251,15 +378,6 @@ $('media').addEventListener('click', e => {
 $('media').addEventListener('change', e => {
   const s = e.target.closest('select[data-m="input"]'), card = e.target.closest('[data-media]');
   if (s && card) { s.blur(); command(card.dataset.media, 'input', Number(s.value)); }
-});
-document.querySelector('main').addEventListener('pointerdown', e => { if (e.target.matches('input[type=range]')) interacting = true; });
-document.addEventListener('pointerup', () => { if (interacting) { interacting = false; setTimeout(render, 300); } });
-document.querySelector('main').addEventListener('change', e => {
-  if (!e.target.matches('input[type=range]')) return;
-  const id = e.target.closest('.key[data-id]')?.dataset.id;
-  if (!id) return;
-  interacting = false;
-  command(id, 'level', Number(e.target.value));
 });
 
 function renderMedia() {
@@ -316,7 +434,8 @@ function render() {
     if (!ME.paired) return;
     $('sub').textContent = S.connected ? `מעודכן · ${new Date().toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })}` : 'אין חיבור לשרת הבית · מנסה שוב…';
     $('live').classList.toggle('off', !S.connected);
-    ({ home: renderHome, lights: renderLights, media: renderMedia, net: renderNet, log: renderLog, setup: renderSetup, auto: () => {} }[tab] || renderHome)();
+    ({ home: renderHome, spaces: renderSpaces, media: renderMedia, net: renderNet, log: renderLog, setup: renderSetup, auto: () => {} }[tab] || renderHome)();
+    renderChrome();
   });
 }
 
@@ -333,7 +452,7 @@ function connect() {
   const es = connect.es = new EventSource('/api/events' + q());
   es.addEventListener('family', () => { loadMe(); if (tab === 'setup') loadFamily(); });
   es.addEventListener('snapshot', ev => { S.entities = new Map(JSON.parse(ev.data).map(e => [e.id, e])); S.connected = true; if (ME.admin) loadLogs(); render(); });
-  es.addEventListener('entity', ev => { const e = JSON.parse(ev.data); S.entities.set(e.id, e); render(); });
+  es.addEventListener('entity', ev => { const e = JSON.parse(ev.data); const was = S.entities.get(e.id)?.state?.status; S.entities.set(e.id, e); if (e.id === 'vitrea' && e.state?.status !== was) loadSpaces(); render(); });
   es.addEventListener('log', ev => { S.logs.unshift(JSON.parse(ev.data)); S.logs.length = Math.min(S.logs.length, 300); render(); });
   es.onopen = () => { S.connected = true; render(); };
   es.onerror = () => { S.connected = false; render(); };   // EventSource reconnects by itself
@@ -346,6 +465,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 async function loadMe() {
   try { Object.assign(ME, await (await fetch('/api/me' + q())).json()); } catch { /* offline: keep last */ }
   applyRole();
+  if (ME.paired) loadSpaces();
 }
 function applyRole() {
   $('pairing').hidden = ME.paired;
@@ -356,7 +476,6 @@ function applyRole() {
   if (sb && sb.active) $('shabbar').innerHTML = `${sb.title === 'שבת' ? 'שבת שלום' : 'חג שמח · ' + esc(sb.title)} · ${sb.locked ? 'השליטה מהאפליקציה סגורה' : 'הבית במצב שבת'} עד <bdi dir="ltr">${new Date(sb.end).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })}</bdi>`;
   const hide = { media: !ME.media, auto: !ME.admin, net: !ME.admin, log: !ME.admin, setup: !ME.admin };
   document.querySelectorAll('#tabs button[data-tab]').forEach(b => { b.hidden = !!hide[b.dataset.tab]; });
-  $('morebtn').hidden = hide.net && hide.log && hide.setup;
   if (hide[tab]) showTab('home');
   $('asbar').hidden = !AS;
   if (AS) $('asbar').innerHTML = `תצוגת הבית של ${esc(ME.person?.name || '')} <button id="asback">חזרה לתצוגת הורה</button>`;
@@ -595,6 +714,7 @@ const spost = async (path, body) => {
 async function loadAuto() {
   try { AUTO = await (await fetch('/api/schedules')).json(); renderAuto(); } catch { /* offline */ }
   try { SHAB = await (await fetch('/api/shabbat')).json(); renderShab(); } catch { /* offline */ }
+  renderDay();
 }
 // ---------- the Shabbat clock ----------
 let SHAB = null, shabOpen = '', shabSettings = false;
@@ -763,7 +883,7 @@ $('auto').addEventListener('submit', async e => {
 async function start() {
   await loadMe();
   setInterval(loadMe, 60000);      // keeps the Shabbat notice and the person's rights up to date
-  showTab(['home', 'lights', 'media', 'auto', 'net', 'log', 'setup'].includes(tab) ? tab : 'home');
+  showTab(['home', 'spaces', 'media', 'auto', 'net', 'log', 'setup'].includes(tab) ? tab : 'home');
   if (ME.paired) connect();
 }
 start();
