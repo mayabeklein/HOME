@@ -188,7 +188,9 @@ export class VitreaAdapter implements Adapter {
       this.lastLogin = Date.now();
       const r = await c.request(OP.LOGIN, [...str(user), ...str(pass)], 4000);
       if (g !== this.gen) { c.sock.destroy(); return; }
-      if (r.op !== OP.LOGIN) {
+      // Success is either an echo of LOGIN, or an ACK with status 0 (how the real box replies).
+      const loginOk = r.op === OP.LOGIN || (r.op === OP.ACK && (r.data[0] ?? -1) === 0);
+      if (!loginOk) {
         const msg = VitreaAdapter.loginMessage(r.data[0] ?? -1);
         this.dev(true, { status: 'login-failed', error: msg });
         ctx.log('warn', 'vitrea', msg);
@@ -356,7 +358,7 @@ export class VitreaAdapter implements Adapter {
       else if (action === 'position') { status = ON; ratio = v; }
       else return { ok: false, error: 'פעולה לא מוכרת לתריס' };
     } else {
-      if (action === 'on') { status = ON; ratio = cat.dimmable ? 254 : 0; if (cat.kind === 'boiler') timer = 0xffff; }   // 254 = restore last level
+      if (action === 'on') { status = ON; ratio = 100; if (cat.kind === 'boiler') timer = 0xffff; }   // ON = full level (reliable on real hardware)
       else if (action === 'off') status = OFF;
       else if (action === 'level' && cat.dimmable) { if (v === 0) status = OFF; else { status = ON; ratio = v; } }
       else return { ok: false, error: 'פעולה לא מוכרת' };
