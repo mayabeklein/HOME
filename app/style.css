@@ -205,3 +205,11 @@ a { color:var(--brass-hi); }
 .sw.on i { inset-inline-start:23px; background:linear-gradient(180deg,var(--candle),var(--brass)); box-shadow:0 0 10px rgba(244,201,138,.7); }
 #toast.good { background:var(--walnut2); border-color:var(--hair); }
 button:focus-visible, input:focus-visible, select:focus-visible { outline:2px solid var(--brass-hi); outline-offset:2px; }
+
+/* ---------- iPhone: installed to the home screen ---------- */
+.top { padding-top:calc(20px + env(safe-area-inset-top)); padding-inline:calc(18px + env(safe-area-inset-left)); }
+html { -webkit-text-size-adjust:100%; background:var(--espresso); }
+body { overscroll-behavior-y:none; -webkit-tap-highlight-color:transparent; }
+input, select, textarea { font-size:16px !important; }   /* below 16px iOS zooms the page on focus */
+.pairing input { font-size:28px !important; }
+@media (max-width:520px) { .hello b { font-size:26px; } .keys { grid-template-columns:1fr 1fr; } .profile .two { grid-template-columns:1fr; } }
