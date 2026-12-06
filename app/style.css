@@ -213,3 +213,9 @@ body { overscroll-behavior-y:none; -webkit-tap-highlight-color:transparent; }
 input, select, textarea { font-size:16px !important; }   /* below 16px iOS zooms the page on focus */
 .pairing input { font-size:28px !important; }
 @media (max-width:520px) { .hello b { font-size:26px; } .keys { grid-template-columns:1fr 1fr; } .profile .two { grid-template-columns:1fr; } }
+
+/* ---------- equipment register ---------- */
+.setup textarea { background:rgba(255,255,255,.03); border:1px solid var(--line); border-radius:5px; color:var(--ivory); padding:11px 13px; font-family:var(--sans); resize:vertical; }
+.aform { margin-bottom:8px; }
+.aform input:not([dir=auto]) { direction:ltr; text-align:end; }
+.rowbtns.flat { margin-top:0; padding-top:0; border-top:0; }

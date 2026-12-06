@@ -24,7 +24,7 @@ function showTab(t) {
   tab = t;
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   document.querySelectorAll('.tab').forEach(s => s.classList.toggle('on', s.id === `tab-${t}`));
-  if (t === 'net') loadHosts();
+  if (t === 'net') { loadHosts(); loadAssets(); }
   if (t === 'setup') loadFamily();
   if (location.hash !== `#${t}`) history.replaceState(null, '', `#${t}`);
   render();
@@ -421,6 +421,71 @@ $('fam-perms').addEventListener('click', e => {
   }
   const h = e.target.closest('[data-open]');
   if (h) { const r = h.dataset.open; openRooms.has(r) ? openRooms.delete(r) : openRooms.add(r); renderPerms(FAM.people.find(x => x.id === sel)); }
+});
+
+// ---------- equipment register (parents only) ----------
+let ASSETS = [], assetOpen = '';
+const CATS = ['רשת', 'בית חכם', 'מדיה', 'מחשוב', 'אחר'];
+const apost = async (path, body) => {
+  try {
+    const r = await (await fetch('/api/inventory/' + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
+    if (!r.ok) toast(r.error || 'השמירה נכשלה');
+    return r;
+  } catch { toast('אין חיבור לשרת הבית'); return { ok: false }; }
+};
+async function loadAssets() {
+  if (!ME.admin || AS) return;
+  try { ASSETS = await (await fetch('/api/inventory')).json(); } catch { return; }
+  renderAssets();
+}
+function assetForm(a) {
+  const f = (id, label, val, extra = '') => `<label>${label}<input data-f="${id}" value="${esc(val)}" ${extra}></label>`;
+  const live = a.device ? S.entities.get(a.device) : null;
+  return `<form class="card setup profile aform" data-asset="${esc(a.id)}" autocomplete="off">
+    <div class="h">${a.id ? esc(a.name) : 'פריט חדש'}${live ? `<span class="pill ${live.online ? 'on' : ''}">${live.online ? 'עונה' : 'לא מגיב'}</span>` : ''}</div>
+    ${f('name', 'שם', a.name, 'required dir="auto"')}
+    <div class="two"><label>סוג<select data-f="category">${CATS.map(c => `<option${c === a.category ? ' selected' : ''}>${c}</option>`).join('')}</select></label>${f('location', 'מיקום בבית', a.location, 'dir="auto"')}</div>
+    <div class="two">${f('vendor', 'יצרן / ספק', a.vendor, 'dir="auto"')}${f('model', 'דגם', a.model)}</div>
+    <div class="two">${f('serial', 'מספר סידורי', a.serial)}${f('mac', 'כתובת MAC', a.mac)}</div>
+    <div class="two">${f('ip', 'כתובת IP', a.ip)}${f('adminUrl', 'כתובת ממשק הניהול', a.adminUrl)}</div>
+    <label>הערות<textarea data-f="notes" rows="3" dir="auto">${esc(a.notes)}</textarea></label>
+    ${a.id ? (ME.local
+      ? `<label>פרטי גישה (שם משתמש, סיסמה, מפתח Wi-Fi)<textarea data-access rows="3" dir="auto" placeholder="${a.hasAccess ? 'שמורים. לחיצה על הצגה תטען אותם' : 'נשמרים רק במחשב הזה, לא בריפו'}"></textarea></label>
+         <div class="rowbtns flat">${a.hasAccess ? '<button type="button" class="ghost" data-act="show">הצגה</button>' : ''}<button type="button" class="ghost" data-act="saveaccess">שמירת פרטי גישה</button></div>`
+      : `<div class="meta small">${a.hasAccess ? 'פרטי גישה שמורים · מוצגים רק במחשב הבית' : 'פרטי גישה מזינים רק במחשב הבית'}</div>`) : ''}
+    <button type="submit">שמירה</button>
+    <div class="rowbtns"><button type="button" class="ghost" data-act="close">סגירה</button>${a.id && !a.device ? '<button type="button" class="ghost danger" data-act="del">מחיקה</button>' : ''}</div>
+  </form>`;
+}
+function renderAssets() {
+  const blank = { id: '', name: '', category: 'אחר', location: '', vendor: '', model: '', serial: '', ip: '', mac: '', adminUrl: '', notes: '' };
+  const groups = CATS.map(c => [c, ASSETS.filter(a => a.category === c).sort((x, y) => x.name.localeCompare(y.name, 'he'))]).filter(([, l]) => l.length);
+  $('assets').innerHTML = groups.map(([c, l]) => `<div class="lab" style="margin:14px 4px 8px">${c}</div>` + l.map(a => {
+    if (a.id === assetOpen) return assetForm(a);
+    const live = a.device ? S.entities.get(a.device) : null;
+    const filled = ['location', 'vendor', 'model', 'serial', 'mac', 'adminUrl', 'notes'].filter(k => a[k]).length;
+    return `<div class="proom"><div class="prow head" data-asset-open="${esc(a.id)}"><span><b>${esc(a.name)}</b><small>${[a.model, a.location, a.ip && `<bdi dir="ltr">${esc(a.ip)}</bdi>`].filter(Boolean).map(x => x.startsWith('<bdi') ? x : esc(x)).join(' · ') || 'עוד לא מולאו פרטים'}</small></span>${live ? `<span class="dot ${live.online ? '' : 'bad'}"></span>` : filled < 2 ? '<span class="pill">חסר מידע</span>' : ''}</div></div>`;
+  }).join('')).join('') + (assetOpen === 'new' ? assetForm(blank) : '<button type="button" class="ghost" id="asset-add" style="margin-top:6px">הוספת פריט</button>');
+}
+$('assets').addEventListener('click', async e => {
+  const o = e.target.closest('[data-asset-open]');
+  if (o) { assetOpen = o.dataset.assetOpen; return renderAssets(); }
+  if (e.target.id === 'asset-add') { assetOpen = 'new'; return renderAssets(); }
+  const form = e.target.closest('form.aform');
+  const act = e.target.dataset.act;
+  if (!form || !act) return;
+  const id = form.dataset.asset;
+  if (act === 'close') { assetOpen = ''; renderAssets(); }
+  if (act === 'del' && confirm('למחוק את הפריט מהרישום?')) { const r = await apost('remove', { id }); if (r.ok) { assetOpen = ''; loadAssets(); } }
+  if (act === 'show') { try { const r = await (await fetch('/api/inventory/access?id=' + encodeURIComponent(id))).json(); if (r.ok) form.querySelector('[data-access]').value = r.text; else toast(r.error); } catch { toast('אין חיבור לשרת הבית'); } }
+  if (act === 'saveaccess') { const r = await apost('access', { id, text: form.querySelector('[data-access]').value }); if (r.ok) { toast('פרטי הגישה נשמרו במחשב הזה', true); form.querySelector('[data-access]').value = ''; loadAssets(); } }
+});
+$('assets').addEventListener('submit', async e => {
+  e.preventDefault();
+  const form = e.target, body = { id: form.dataset.asset || undefined };
+  form.querySelectorAll('[data-f]').forEach(i => { body[i.dataset.f] = i.value; });
+  const r = await apost('item', body);
+  if (r.ok) { assetOpen = ''; toast('נשמר', true); loadAssets(); }
 });
 
 async function start() {

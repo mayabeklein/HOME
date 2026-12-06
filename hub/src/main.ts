@@ -18,6 +18,7 @@ import { RtiAdapter } from './adapters/rti.ts';
 import { IppAdapter } from './adapters/ipp.ts';
 import { VitreaAdapter, mapCatalog } from './adapters/vitrea.ts';
 import { Family } from './core/family.ts';
+import { Inventory } from './core/inventory.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const configDir = process.env.HOME_CONFIG ?? join(root, 'config');
@@ -42,11 +43,12 @@ const catalog = () => {
   return existsSync(f) ? mapCatalog(JSON.parse(readFileSync(f, 'utf8'))) : [];
 };
 const family = new Family(dataDir, catalog);
+const inventory = new Inventory(dataDir, secretsPath, devices);
 
 let vitrea: VitreaAdapter | undefined;
 const { broadcast } = startServer({
   host: config.server?.host ?? '127.0.0.1', port: config.server?.port ?? 8787,
-  appDir: join(root, 'app'), state, db, family, started, controlEnabled: !!config.control?.enabled,
+  appDir: join(root, 'app'), state, db, family, inventory, started, controlEnabled: !!config.control?.enabled,
   // Control is opened per device in home.json (control.devices). Every command is written to the event log.
   command: async (entity, action, value, who) => {
     const dev = entity.split('.')[0];

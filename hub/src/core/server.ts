@@ -5,6 +5,7 @@ import type { State } from './state.ts';
 import type { Db } from './db.ts';
 import type { Family, Viewer } from './family.ts';
 import type { Entity } from '../types.ts';
+import type { Inventory } from './inventory.ts';
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -30,7 +31,7 @@ function readJson(req: IncomingMessage, max = 4096): Promise<any> {
   });
 }
 
-export function startServer(opts: { host: string; port: number; appDir: string; state: State; db: Db; family: Family; started: number; controlEnabled: boolean; setup?: SetupHandlers; command?: CommandHandler }) {
+export function startServer(opts: { host: string; port: number; appDir: string; state: State; db: Db; family: Family; inventory: Inventory; started: number; controlEnabled: boolean; setup?: SetupHandlers; command?: CommandHandler }) {
   const { state, db, family } = opts;
   const clients = new Map<ServerResponse, Viewer>();
 
@@ -140,6 +141,25 @@ export function startServer(opts: { host: string; port: number; appDir: string; 
                 return send(res, 200, { ok: true });
               case 'pair': return send(res, 200, { ok: true, ...family.pairCode(who) });
               case 'unpair': family.unpair(who, String(b.device ?? '')); return send(res, 200, { ok: true });
+            }
+          } catch (e) { return send(res, 400, { ok: false, error: e instanceof Error ? e.message : String(e) }); }
+          return send(res, 404, { ok: false, error: 'not found' });
+        }
+        // ---- equipment register ----
+        if (p === '/api/inventory' && req.method === 'GET') return send(res, 200, opts.inventory.list());
+        if (p === '/api/inventory/access' && req.method === 'GET') {
+          if (!v.local) return send(res, 403, { ok: false, error: 'פרטי גישה מוצגים רק במחשב הבית' });
+          return send(res, 200, { ok: true, text: opts.inventory.getAccess(String(url.searchParams.get('id'))) });
+        }
+        if (p.startsWith('/api/inventory/') && req.method === 'POST') {
+          const b = await readJson(req, 16384);
+          try {
+            switch (p.slice('/api/inventory/'.length)) {
+              case 'item': return send(res, 200, { ok: true, id: opts.inventory.upsert(b).id });
+              case 'remove': opts.inventory.remove(String(b.id ?? '')); return send(res, 200, { ok: true });
+              case 'access':
+                if (!v.local) return send(res, 403, { ok: false, error: 'פרטי גישה נשמרים רק ממחשב הבית' });
+                opts.inventory.setAccess(String(b.id ?? ''), String(b.text ?? '')); return send(res, 200, { ok: true });
             }
           } catch (e) { return send(res, 400, { ok: false, error: e instanceof Error ? e.message : String(e) }); }
           return send(res, 404, { ok: false, error: 'not found' });
