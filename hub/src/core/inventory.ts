@@ -98,6 +98,23 @@ export class Inventory {
       devices.push({ id: a.id, name: a.name, type: 'host', ip: a.ip, port, group: group[a.category] ?? 'other' } as D);
     }
   }
+  // The router hands out addresses and sometimes changes them. A device's MAC never changes, so when a
+  // registered device shows up at a new address the register follows it. Returns what moved.
+  follow(hosts: { ip: string; mac: string }[]): string[] {
+    const norm = (m: string) => m.toLowerCase().replace(/[^0-9a-f]/g, '');
+    const at = new Map(hosts.map(h => [norm(h.mac), h.ip]));
+    const moved: string[] = [];
+    for (const a of this.items) {
+      const ip = a.mac && norm(a.mac).length === 12 ? at.get(norm(a.mac)) : undefined;
+      if (!ip || ip === a.ip) continue;
+      moved.push(`${a.name}: ${a.ip || '–'} ← ${ip}`);
+      a.ip = ip; a.updated = Date.now();
+      if (a.adminUrl) a.adminUrl = a.adminUrl.replace(new RegExp('://[0-9]+[.][0-9]+[.][0-9]+[.][0-9]+'), '://' + ip);
+      if (a.device || a.watch) this.restart = true;
+    }
+    if (moved.length) this.save();
+    return moved;
+  }
   // true once after a change that the running monitors only pick up on a fresh start
   takeRestart(): boolean { const r = this.restart; this.restart = false; return r; }
 

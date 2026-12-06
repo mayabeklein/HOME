@@ -13,7 +13,9 @@ export class LanScanAdapter implements Adapter {
   devices: DeviceConfig[];
   stopFn: (() => void) | undefined;
 
-  constructor(devices: DeviceConfig[]) { this.devices = devices; }
+  onHosts: ((hosts: { ip: string; mac: string }[]) => void) | undefined;
+
+  constructor(devices: DeviceConfig[], onHosts?: (hosts: { ip: string; mac: string }[]) => void) { this.devices = devices; this.onHosts = onHosts; }
 
   start(ctx: HubContext): void {
     const byIp = new Map(this.devices.map(d => [d.ip, d.name]));
@@ -40,6 +42,7 @@ export class LanScanAdapter implements Adapter {
       }
       ctx.update('network', { device: 'network', kind: 'network', name: 'מכשירים ברשת', group: 'net', online: true,
         state: { count: hosts.length, lastScan: Date.now(), newThisScan: fresh } });
+      try { this.onHosts?.(hosts); } catch { /* never let a follow-up break the scan */ }
       if (baseline) ctx.log('info', 'network', `סריקה ראשונה: ${hosts.length} מכשירים נשמרו כמוכרים`);
     });
   }

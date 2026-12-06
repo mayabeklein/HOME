@@ -125,7 +125,11 @@ const factories: Record<string, (d: DeviceConfig) => Adapter> = {
   vitrea: d => (vitrea = new VitreaAdapter(d)),
 };
 
-const adapters: Adapter[] = [new InternetAdapter(), new LanScanAdapter(devices)];
+const adapters: Adapter[] = [new InternetAdapter(), new LanScanAdapter(devices, hosts => {
+  const moved = inventory.follow(hosts);
+  for (const m of moved) ctx.log('info', 'network', `מכשיר קיבל כתובת חדשה, הרישום עודכן · ${m}`);
+  if (inventory.takeRestart()) { ctx.log('info', 'hub', 'כתובת של מכשיר מנוטר השתנתה · המערכת עולה מחדש'); setTimeout(() => process.exit(0), 500); }
+})];
 if (existsSync(join(dataDir, 'wireguard', 'index.json'))) adapters.push(new RemoteAdapter(dataDir));
 for (const d of devices) {
   const f = factories[d.type];
