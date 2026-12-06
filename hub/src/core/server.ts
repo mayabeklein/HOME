@@ -7,6 +7,7 @@ import type { Family, Viewer } from './family.ts';
 import type { Entity } from '../types.ts';
 import type { Inventory } from './inventory.ts';
 import type { Schedules } from './schedules.ts';
+import type { Shabbat } from './shabbat.ts';
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -32,7 +33,7 @@ function readJson(req: IncomingMessage, max = 4096): Promise<any> {
   });
 }
 
-export function startServer(opts: { host: string; port: number; appDir: string; state: State; db: Db; family: Family; inventory: Inventory; started: number; controlEnabled: boolean; setup?: SetupHandlers; command?: CommandHandler; phone?: (person: string) => { rows: string[]; hub: string }; restart?: () => void; schedules?: () => Schedules }) {
+export function startServer(opts: { host: string; port: number; appDir: string; state: State; db: Db; family: Family; inventory: Inventory; started: number; controlEnabled: boolean; setup?: SetupHandlers; command?: CommandHandler; phone?: (person: string) => { rows: string[]; hub: string }; restart?: () => void; schedules?: () => Schedules; shabbat?: () => Shabbat }) {
   const { state, db, family } = opts;
   const clients = new Map<ServerResponse, Viewer>();
 
@@ -97,7 +98,7 @@ export function startServer(opts: { host: string; port: number; appDir: string; 
         }
         const v = viewer(req, url.searchParams.get('as'));
         if (p === '/api/me') return send(res, 200, v
-          ? { paired: true, lan: !isLoopback(opts.host) && opts.host !== 'localhost', admin: v.admin, local: v.local, person: family.publicPerson(v.person), media: family.section(v.person, v.admin, 'media') }
+          ? { paired: true, lan: !isLoopback(opts.host) && opts.host !== 'localhost', admin: v.admin, local: v.local, person: family.publicPerson(v.person), media: family.section(v.person, v.admin, 'media'), shabbat: opts.shabbat?.().status() ?? null }
           : { paired: false });
         if (!v) return send(res, 401, { ok: false, error: 'המכשיר הזה עוד לא צורף לבית' });
 
@@ -142,6 +143,22 @@ export function startServer(opts: { host: string; port: number; appDir: string; 
                 return send(res, 200, { ok: true });
               case 'pair': return send(res, 200, { ok: true, ...family.pairCode(who) });
               case 'unpair': family.unpair(who, String(b.device ?? '')); return send(res, 200, { ok: true });
+            }
+          } catch (e) { return send(res, 400, { ok: false, error: e instanceof Error ? e.message : String(e) }); }
+          return send(res, 404, { ok: false, error: 'not found' });
+        }
+        // ---- the Shabbat clock ----
+        if (p === '/api/shabbat' && req.method === 'GET') return send(res, 200, opts.shabbat?.().list() ?? {});
+        if (p.startsWith('/api/shabbat/') && req.method === 'POST') {
+          const sh = opts.shabbat?.();
+          if (!sh) return send(res, 404, { ok: false, error: 'not available' });
+          const b = await readJson(req, 16384);
+          try {
+            switch (p.slice('/api/shabbat/'.length)) {
+              case 'settings': sh.set(b); return send(res, 200, { ok: true });
+              case 'step': return send(res, 200, { ok: true, id: sh.step(b).id });
+              case 'step-remove': sh.removeStep(String(b.id ?? '')); return send(res, 200, { ok: true });
+              case 'override': sh.override(!!b.on); return send(res, 200, { ok: true });
             }
           } catch (e) { return send(res, 400, { ok: false, error: e instanceof Error ? e.message : String(e) }); }
           return send(res, 404, { ok: false, error: 'not found' });

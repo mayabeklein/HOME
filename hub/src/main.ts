@@ -22,6 +22,7 @@ import { VitreaAdapter, mapCatalog } from './adapters/vitrea.ts';
 import { Family } from './core/family.ts';
 import { Inventory } from './core/inventory.ts';
 import { Schedules } from './core/schedules.ts';
+import { Shabbat } from './core/shabbat.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const configDir = process.env.HOME_CONFIG ?? join(root, 'config');
@@ -59,6 +60,7 @@ const { broadcast } = startServer({
   restart: () => { ctx.log('info', 'hub', 'רישום הציוד השתנה · המערכת עולה מחדש'); setTimeout(() => process.exit(0), 500); },
   command: (entity, action, value, who) => runCommand(entity, action, value, who),
   schedules: () => schedules,
+  shabbat: () => shabbat,
   setup: {
     // Entered by the user on the hub PC. Tested against the controller first; saved locally only on success.
     vitrea: async (user, password) => {
@@ -76,7 +78,10 @@ const { broadcast } = startServer({
 });
 
 // Control is opened per device in home.json (control.devices). Every command is written to the event log.
-async function runCommand(entity: string, action: string, value: number | undefined, who: string): Promise<{ ok: boolean; error?: string }> {
+async function runCommand(entity: string, action: string, value: number | undefined, who: string, fromShabbatClock = false): Promise<{ ok: boolean; error?: string }> {
+    // On Shabbat and festivals only the Shabbat clock's own programme acts; the app is closed.
+    const holy = fromShabbatClock ? null : shabbat.locked();
+    if (holy) return { ok: false, error: `${holy.title} · השליטה מהאפליקציה סגורה עד ${holy.end.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })}` };
     const dev = entity.split('.')[0];
     if (!(config.control?.devices ?? []).includes(dev)) return { ok: false, error: `השליטה ב-${dev} עוד לא נפתחה` };
     const name = state.entities.get(entity)?.name ?? entity;
@@ -144,16 +149,25 @@ for (const d of devices) {
 }
 
 // The house timetable. The location is only used to work out sunrise and sunset (home.json: location.lat / lon).
-const schedules = new Schedules(dataDir, { lat: Number(config.location?.lat ?? 32.08), lon: Number(config.location?.lon ?? 34.78) }, {
-  targets: () => [
-    ...catalog().filter(i => i.kind !== 'button').map(i => ({ id: i.id, name: i.name, room: i.kind === 'scene' ? 'רגעים' : i.room, kind: i.kind })),
-    ...devices.filter(d => ['marantz', 'pioneer', 'samsung'].includes(d.type)).map(d => ({ id: d.id, name: d.name, room: 'מדיה', kind: d.type === 'marantz' ? 'receiver' : 'media' })),
-  ],
+const place = { lat: Number(config.location?.lat ?? 32.08), lon: Number(config.location?.lon ?? 34.78) };
+const targets = () => [
+  ...catalog().filter(i => i.kind !== 'button').map(i => ({ id: i.id, name: i.name, room: i.kind === 'scene' ? 'רגעים' : i.room, kind: i.kind })),
+  ...devices.filter(d => ['marantz', 'pioneer', 'samsung'].includes(d.type)).map(d => ({ id: d.id, name: d.name, room: 'מדיה', kind: d.type === 'marantz' ? 'receiver' : 'media' })),
+];
+const shabbat = new Shabbat(dataDir, place, {
+  targets,
+  run: (e, a, v, who) => runCommand(e, a, v, who, true),
+  log: (level, msg) => ctx.log(level as 'info' | 'warn' | 'error', 'shabbat', msg),
+});
+const schedules = new Schedules(dataDir, place, {
+  targets,
   run: runCommand,
+  paused: () => !!shabbat.active(),
   isOn: id => { const st = state.entities.get(id)?.state as Record<string, unknown> | undefined; return st ? (id.startsWith('vitrea.') ? !!st.on : st.power === 'on') : undefined; },
   log: (level, msg) => ctx.log(level as 'info' | 'warn' | 'error', 'schedule', msg),
 });
 schedules.start();
+shabbat.start();
 
 for (const a of adapters) {
   try { a.start(ctx); } catch (e) { ctx.log('error', a.name, `failed to start: ${e instanceof Error ? e.message : e}`); }

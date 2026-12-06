@@ -322,6 +322,9 @@ function applyRole() {
   $('pairing').hidden = ME.paired;
   document.querySelector('main').hidden = !ME.paired;
   $('tabs').hidden = !ME.paired;
+  const sb = ME.shabbat;
+  $('shabbar').hidden = !(sb && sb.active);
+  if (sb && sb.active) $('shabbar').innerHTML = `${sb.title === 'שבת' ? 'שבת שלום' : 'חג שמח · ' + esc(sb.title)} · ${sb.locked ? 'השליטה מהאפליקציה סגורה' : 'הבית במצב שבת'} עד <bdi dir="ltr">${new Date(sb.end).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })}</bdi>`;
   const hide = { media: !ME.media, auto: !ME.admin, net: !ME.admin, log: !ME.admin, setup: !ME.admin };
   document.querySelectorAll('#tabs button').forEach(b => { b.hidden = !!hide[b.dataset.tab]; });
   if (hide[tab]) showTab('home');
@@ -559,7 +562,100 @@ const spost = async (path, body) => {
   try { const r = await (await fetch('/api/schedules/' + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json(); if (!r.ok) toast(r.error || 'לא נשמר'); return r; }
   catch { toast('אין חיבור לשרת הבית'); return { ok: false }; }
 };
-async function loadAuto() { try { AUTO = await (await fetch('/api/schedules')).json(); renderAuto(); } catch { /* offline */ } }
+async function loadAuto() {
+  try { AUTO = await (await fetch('/api/schedules')).json(); renderAuto(); } catch { /* offline */ }
+  try { SHAB = await (await fetch('/api/shabbat')).json(); renderShab(); } catch { /* offline */ }
+}
+// ---------- the Shabbat clock ----------
+let SHAB = null, shabOpen = '', shabSettings = false;
+const dayHm = t => `${new Date(t).toLocaleDateString('he-IL', { weekday: 'long' })} <bdi dir="ltr">${hm(t)}</bdi>`;
+const hpost = async (path, body) => {
+  try { const r = await (await fetch('/api/shabbat/' + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json(); if (!r.ok) toast(r.error || 'לא נשמר'); return r; }
+  catch { toast('אין חיבור לשרת הבית'); return { ok: false }; }
+};
+function stepWhen(st) {
+  if (st.anchor === 'time') return `בשעה <bdi dir="ltr">${esc(st.time)}</bdi> בתוך השבת`;
+  const what = st.anchor === 'start' ? 'הכניסה' : 'היציאה';
+  return st.offset ? `${Math.abs(st.offset)} דקות ${st.offset < 0 ? 'לפני' : 'אחרי'} ${what}` : `עם ${what}`;
+}
+function stepForm(st) {
+  const groups = {};
+  for (const t of SHAB.targets) (groups[t.room] ??= []).push(t);
+  const rooms = Object.keys(groups).sort((a, b) => (a === 'רגעים') - (b === 'רגעים') || a.localeCompare(b, 'he'));
+  const target = SHAB.targets.find(t => t.id === st.entity) || SHAB.targets[0];
+  const acts = SHAB.actions[target?.kind] || {}, anchor = st.anchor || 'start';
+  const opt = (v, label, cur) => `<option value="${v}"${v === cur ? ' selected' : ''}>${label}</option>`;
+  return `<form class="setup profile hform" data-step="${esc(st.id || '')}" autocomplete="off">
+    <label>מה<select data-h="entity">${rooms.map(room => `<optgroup label="${esc(room)}">${groups[room].map(t => opt(esc(t.id), esc(t.name), target?.id)).join('')}</optgroup>`).join('')}</select></label>
+    <label>פעולה<select data-h="action">${Object.entries(acts).map(([k, v]) => opt(k, v, st.action)).join('')}</select></label>
+    <label>מתי<select data-h="anchor">${opt('start', 'ביחס לכניסת השבת', anchor)}${opt('end', 'ביחס לצאת השבת', anchor)}${opt('time', 'בשעה קבועה בתוך השבת', anchor)}</select></label>
+    ${anchor === 'time' ? `<label>שעה<input data-h="time" type="time" value="${esc(st.time || '23:00')}" required></label>`
+      : `<label>הפרש בדקות (מינוס = לפני, 0 = בדיוק)<input data-h="offset" type="number" inputmode="numeric" min="-180" max="180" value="${st.offset || 0}" dir="ltr"></label>`}
+    <button type="submit">שמירה</button>
+    <div class="rowbtns"><button type="button" class="ghost" data-hact="close">סגירה</button>${st.id ? '<button type="button" class="ghost danger" data-hact="del">מחיקה</button>' : ''}</div>
+  </form>`;
+}
+function renderShab() {
+  if (!SHAB || !SHAB.settings) { $('shab').innerHTML = ''; return; }
+  if (document.activeElement?.closest?.('#shab form')) return;
+  const s = SHAB.settings, w = SHAB.window, st = SHAB.status;
+  const name = id => SHAB.targets.find(t => t.id === id)?.name || id;
+  const act = x => SHAB.actions[SHAB.targets.find(t => t.id === x.entity)?.kind]?.[x.action] || x.action;
+  const steps = s.steps.map(x => x.id === shabOpen ? stepForm(x)
+    : `<div class="prow" data-step-open="${esc(x.id)}" style="cursor:pointer"><span>${esc(name(x.entity))} · ${esc(act(x))}<small>${stepWhen(x)}</small></span></div>`).join('');
+  const plan = SHAB.plan.length ? `<div class="lab" style="margin-top:14px">מה יקרה ב${esc(w.title)} הקרובה</div>${SHAB.plan.map(p => `<div class="prow plan"><span>${esc(p.text)}</span><small>${dayHm(p.t)}</small></div>`).join('')}` : '';
+  const settings = shabSettings ? `<form class="setup profile" id="hset" autocomplete="off">
+      <label>כניסה: כמה דקות לפני השקיעה<input data-h="candleMin" type="number" inputmode="numeric" min="0" max="90" value="${s.candleMin}"></label>
+      <label>יציאה לפי<select data-h="exitMode"><option value="degrees"${s.exitMode === 'degrees' ? ' selected' : ''}>צאת הכוכבים (השמש מתחת לאופק)</option><option value="minutes"${s.exitMode === 'minutes' ? ' selected' : ''}>מספר דקות קבוע אחרי השקיעה</option></select></label>
+      ${s.exitMode === 'degrees' ? `<label>כמה מעלות מתחת לאופק<input data-h="exitDegrees" type="number" inputmode="decimal" step="0.1" min="3" max="20" value="${s.exitDegrees}" dir="ltr"></label>`
+        : `<label>כמה דקות אחרי השקיעה<input data-h="exitMin" type="number" inputmode="numeric" min="10" max="120" value="${s.exitMin}"></label>`}
+      <div class="prow watch"><span>נעילת האפליקציה בשבת ובחג<small>KLEIN לא שולחת פקודות עד צאת השבת</small></span>${sw(s.lock, 'data-hlock')}</div>
+      <div class="meta small">הזמנים מחושבים במחשב הבית לפי השמש, לפי המנהג שתקבעו כאן. כדאי להשוות פעם אחת ללוח שאתם רגילים אליו.</div>
+      <button type="submit">שמירת הזמנים</button>
+    </form>` : '';
+  $('shab').innerHTML = `<div class="card setup shab${s.enabled ? ' lit' : ''}">
+    <div class="h">שעון שבת${sw(s.enabled, 'data-hon aria-label="שעון שבת פעיל"')}</div>
+    ${w ? `<div class="meta">${esc(w.title)}: כניסה ${dayHm(w.start)} · יציאה ${dayHm(w.end)}</div>` : ''}
+    ${st ? `<div class="meta"><b>${st.locked ? 'עכשיו: האפליקציה סגורה' : 'עכשיו: מצב שבת, האפליקציה פתוחה'}</b></div><div class="rowbtns flat"><button type="button" class="ghost" data-hact="override" data-on="${st.locked ? 1 : 0}">${st.locked ? 'פתיחת האפליקציה (לחירום)' : 'החזרת הנעילה'}</button></div>` : ''}
+    <div class="meta small">בשבת ובחג רצה רק התוכנית שכאן. התזמונים הרגילים והכיבוי האוטומטי נחים${s.lock ? ', והאפליקציה סגורה' : ''}. המפסקים בקיר ממשיכים לעבוד כרגיל.</div>
+    <div class="lab" style="margin-top:14px">תוכנית השבת</div>
+    ${steps || '<div class="meta">עוד אין פעולות בתוכנית.</div>'}
+    ${shabOpen === 'new' ? stepForm({}) : '<div class="rowbtns flat"><button type="button" class="ghost" data-hact="add">הוספת פעולה</button><button type="button" class="ghost" data-hact="settings">' + (shabSettings ? 'סגירת הזמנים' : 'זמני כניסה ויציאה') + '</button></div>'}
+    ${settings}${plan}
+  </div>`;
+}
+const readH = form => { const b = {}; form.querySelectorAll('[data-h]').forEach(i => { b[i.dataset.h] = i.value; }); return b; };
+$('shab').addEventListener('click', async e => {
+  const on = e.target.closest('[data-hon]');
+  if (on) { await hpost('settings', { enabled: on.getAttribute('aria-checked') !== 'true' }); return loadAuto(); }
+  const lock = e.target.closest('[data-hlock]');
+  if (lock) { await hpost('settings', { lock: lock.getAttribute('aria-checked') !== 'true' }); document.activeElement?.blur(); return loadAuto(); }
+  const o = e.target.closest('[data-step-open]');
+  if (o) { shabOpen = o.dataset.stepOpen; return renderShab(); }
+  const act = e.target.dataset.hact;
+  if (!act) return;
+  document.activeElement?.blur();
+  if (act === 'add') { shabOpen = 'new'; renderShab(); }
+  if (act === 'settings') { shabSettings = !shabSettings; renderShab(); }
+  if (act === 'close') { shabOpen = ''; renderShab(); }
+  if (act === 'del' && confirm('למחוק את הפעולה מתוכנית השבת?')) { const r = await hpost('step-remove', { id: e.target.closest('form').dataset.step }); if (r.ok) { shabOpen = ''; loadAuto(); } }
+  if (act === 'override' && (e.target.dataset.on !== '1' || confirm('לפתוח את האפליקציה עד צאת השבת? מיועד למקרה חירום.'))) { await hpost('override', { on: e.target.dataset.on === '1' }); await loadMe(); loadAuto(); }
+});
+$('shab').addEventListener('change', e => {
+  const form = e.target.closest('form');
+  if (!form) return;
+  if (e.target.matches('.hform [data-h="entity"], .hform [data-h="anchor"]')) {
+    const b = readH(form); document.activeElement?.blur();
+    const tmp = document.createElement('div'); tmp.innerHTML = stepForm({ id: form.dataset.step, ...b, offset: Number(b.offset) || 0 }); form.replaceWith(tmp.firstElementChild);
+  }
+  if (e.target.matches('#hset [data-h="exitMode"]')) { SHAB.settings.exitMode = e.target.value; document.activeElement?.blur(); renderShab(); }
+});
+$('shab').addEventListener('submit', async e => {
+  e.preventDefault();
+  const form = e.target, b = readH(form);
+  const r = form.id === 'hset' ? await hpost('settings', b) : await hpost('step', { id: form.dataset.step || undefined, ...b });
+  if (r.ok) { if (form.id === 'hset') shabSettings = false; else shabOpen = ''; document.activeElement?.blur(); toast('נשמר', true); loadAuto(); }
+});
 function ruleWhen(r) {
   const days = r.days.length ? 'בימים ' + r.days.map(d => DAYS[d]).join(' ') : 'כל יום';
   if (r.trigger === 'after-on') return `נכבה לבד ${r.minutes} דקות אחרי שנדלק`;
@@ -636,6 +732,7 @@ $('auto').addEventListener('submit', async e => {
 
 async function start() {
   await loadMe();
+  setInterval(loadMe, 60000);      // keeps the Shabbat notice and the person's rights up to date
   showTab(['home', 'lights', 'media', 'auto', 'net', 'log', 'setup'].includes(tab) ? tab : 'home');
   if (ME.paired) connect();
 }

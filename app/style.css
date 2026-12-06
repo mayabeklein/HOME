@@ -251,3 +251,10 @@ input, select, textarea { font-size:16px !important; }   /* below 16px iOS zooms
 .days button { flex:1; min-height:44px; border:1px solid var(--line); border-radius:5px; background:none; color:var(--mute); font:inherit; font-size:15px; cursor:pointer; }
 .days button.on { border-color:rgba(244,201,138,.55); color:var(--candle); background:rgba(244,201,138,.12); }
 .setup input[type=time], .setup input[type=number] { font-size:16px; }
+
+/* Shabbat clock */
+.shabbar { margin:0 14px 10px; padding:12px 16px; border:1px solid rgba(244,201,138,.45); border-radius:6px; background:rgba(244,201,138,.10); color:var(--candle); font-family:var(--serif); font-size:16px; text-align:center; }
+.shab .h .sw { margin-inline-start:auto; }
+.shab .prow { padding-inline:0; border-bottom:1px solid rgba(196,162,101,.12); }
+.shab .prow.plan small { margin:0; color:var(--stone); font-size:12.5px; white-space:nowrap; }
+.shab form { margin-top:12px; padding-top:12px; border-top:1px solid var(--line); }

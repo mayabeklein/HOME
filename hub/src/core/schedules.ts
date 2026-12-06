@@ -33,15 +33,23 @@ export const ACTIONS: Record<string, Record<string, string>> = {
 
 const rad = Math.PI / 180;
 // Sunrise and sunset for a date and place (NOAA's short method; good to about a minute).
-export function sun(date: Date, lat: number, lon: number): { sunrise: Date; sunset: Date } {
+// zenith: 90.833 is the visible sunrise/sunset; a larger angle gives the moment the sun is that deep below the horizon.
+export function sun(date: Date, lat: number, lon: number, zenith = 90.833): { sunrise: Date; sunset: Date } {
   const y = date.getFullYear(), m = date.getMonth(), d = date.getDate();
   const day = Math.round((Date.UTC(y, m, d) - Date.UTC(y, 0, 0)) / 864e5);
   const g = (2 * Math.PI / 365) * (day - 1 + 0.5);
   const eq = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g) - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g));
   const decl = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g) + 0.000907 * Math.sin(2 * g) - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);
-  const ha = Math.acos(Math.cos(90.833 * rad) / (Math.cos(lat * rad) * Math.cos(decl)) - Math.tan(lat * rad) * Math.tan(decl)) / rad;
+  const ha = Math.acos(Math.cos(zenith * rad) / (Math.cos(lat * rad) * Math.cos(decl)) - Math.tan(lat * rad) * Math.tan(decl)) / rad;
   const at = (min: number) => new Date(Date.UTC(y, m, d) + min * 60000);
   return { sunrise: at(720 - 4 * (lon + ha) - eq), sunset: at(720 - 4 * (lon - ha) - eq) };
+}
+
+// the command that an action on the timetable stands for
+export function toCommand(entity: string, action: string): [string, number | undefined] {
+  if (entity.startsWith('vitrea.')) return [action === 'run' ? 'on' : action, undefined];
+  if (action === 'z2off') return ['z2power', 0];
+  return ['power', action === 'off' ? 0 : 1];
 }
 
 const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -59,6 +67,7 @@ export class Schedules {
     targets: () => Target[];
     run: (entity: string, action: string, value: number | undefined, who: string) => Promise<{ ok: boolean; error?: string }>;
     isOn: (entity: string) => boolean | undefined;
+    paused?: () => boolean;      // true on Shabbat and festivals: the ordinary timetable rests
     log: (level: string, msg: string) => void;
   };
 
@@ -101,6 +110,7 @@ export class Schedules {
   }
 
   async tick(now = new Date()): Promise<void> {
+    if (this.deps.paused?.()) { this.onSince.clear(); this.offDone.clear(); return; }
     for (const r of this.rules) {
       if (!r.enabled) continue;
       const [action, value] = this.command(r);
