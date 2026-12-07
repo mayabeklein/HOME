@@ -469,3 +469,6 @@ More no-data probes, 0x0a guarded each time:
 **Near-miss:** 0x42 made the box stop replying for the rest of that connection (after-snapshot = all "(no reply)"). A fresh-connection read-only snapshot immediately after showed the box fully alive and **0x0a byte-identical to baseline** — no damage, full recovery. Lesson: some opcodes cause box-WIDE adverse states (transient hang/session-drop), not just local ERROR/NACK. The next such opcode may not recover as gracefully. Probing paused here by rule; risk profile now proven to include box-wide effects.
 
 Signal worth noting: 0x40/0x41 are genuinely handled (NACK, not ERROR) — a recognized command family around 0x40. Following up requires sending arguments, which risks triggering a write/adverse state; not done without an explicit go-ahead.
+
+### 2026-12-07 — login-open test (autonomous)
+- probe17: empty-credential login (0x01, lenUser=0/lenPass=0) → ERROR. Wipe did NOT leave admin blank-open. 0x0a intact. The decisive remaining 0x0a-safe test is a login with the manufacturer *default* admin credentials (wipe may have reverted admin auth to factory default). Blocked only on the owner pasting those defaults into secrets.local.json (vitreaAdmin) — Claude does not type passwords by standing rule.
