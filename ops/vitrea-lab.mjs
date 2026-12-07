@@ -123,7 +123,19 @@ try {
     const stillOpen = !box.closed;
     const after = stillOpen ? await box.snapshot() : null;
     record({ mode, note, op: '0x' + op.toString(16).padStart(2, '0'), data: hex(data), login, reply, stillOpen, changed: after ? diff(before, after) : 'connection closed', before });
-  } else throw new Error('modes: snapshot | login-test | send');
+  } else if (mode === 'recon') {
+    // Authenticated READ-ONLY reconnaissance. No writes. 0x0a guarded before/after.
+    const before = await box.snapshot();
+    const login = await box.tx(0x01, loginData(secrets('admin')), 2500);
+    const reads = {};
+    for (const [name, op, data] of [['roomCount', 0x1d, []], ['nodeCount', 0x24, []], ['nodeExistence', 0xc8, []], ['units', 0x60, []]]) {
+      reads[name] = await box.tx(op, data, 1200);
+      if (box.closed) { reads[name + '_note'] = 'connection closed after this op — STOPPING'; break; }
+    }
+    const after = box.closed ? null : await box.snapshot();
+    const radioIntact = after ? before['0x0a'] === after['0x0a'] : 'unknown (conn closed)';
+    record({ mode, note, login, reads, radioIdentityIntact: radioIntact, changed: after ? diff(before, after) : 'connection closed', after });
+  } else throw new Error('modes: snapshot | login-test | send | recon');
 } catch (e) {
   record({ mode, note, error: e.message });
 } finally { box.end(); }

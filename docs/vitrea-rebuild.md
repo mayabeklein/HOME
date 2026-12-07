@@ -502,3 +502,10 @@ Signal worth noting: 0x40/0x41 are genuinely handled (NACK, not ERROR) — a rec
 - The login gate — the wall this whole effort hit — is now **open**.
 - Gated reads of room0/node1/key1.1 still return ERROR 02, as expected on an **empty** box (nothing to read yet; `0x1d=00`, `0x24=00`). `0x60` (units) returned data. `0x0a` byte-identical to baseline; `changed={}`; no damage.
 - Meaning: authentication is solved. The remaining step is the **write/restore method** — pushing the known-good config (recovery/restore-target.json: 21 rooms, 29 nodes, 89 keys, 82 scenes) back in. Per the installer, admin access is the enabler. Next: obtain the exact write/restore action (discover-then-apply, or the specific provisioning path) before writing anything — writes are the one irreversible surface and will be done minimally and verified, not blind.
+
+### 2026-12-07 — authenticated recon + safe-surface write test (no write path found)
+Authenticated now, so re-probed carefully, 0x0a guarded throughout:
+- **Recon (read-only):** roomCount `0x1d=00`, nodeCount `0x24=00`, `0xc8` NodeExistenceStatus → ERROR 02 (no bulk discovery read; needs an arg or unavailable), `0x60` returns data. 0x0a intact.
+- **Safe write test:** `0x1a` (RoomMetaData) with a room-set payload `[roomId, floor, nameLen, name]` → **ERROR 02**; roomCount stayed 00; 0x0a unchanged; box healthy. The "metadata-opcode + payload = provision" hypothesis is wrong (for 0x1a); the config-protocol create/provision opcodes remain unknown.
+- Rooms/scenes are RF-safe to experiment on; **nodes are not** — a wrong node/commissioning write can corrupt the radio identity (irreversible: physical re-pair of every switch). Per standing rule, node-write probing needs explicit per-action greenlight.
+- **Net:** authentication is solved and permanent. Restore still needs the provisioning command, which is in no artifact we hold — it exists in VBoxManager, or as the installer's exact steps, or (risky, low-odds) via blind write-probing of the box.
