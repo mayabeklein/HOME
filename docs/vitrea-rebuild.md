@@ -455,3 +455,17 @@ Findings (proven, not inferred):
 - **Radio identity 0x0a survived all 6 probes unchanged**, consistent with its survival of the earlier full scan.
 
 Conclusion: a software-only restore over 11501 is gated shut. The remaining software path is to find an *unauthenticated* factory-provisioning/discovery opcode by blind-firing the undocumented space — but each such shot is a real risk to 0x0a (bricking every switch → physical re-pair), for a low chance of payoff. Recommend against continuing blind; prioritise VBoxManager/backup from owner/installer, or a manufacturer-intended physical recovery (verify first whether it clears RF pairings).
+
+### 2026-12-07 — probing continued (cluster gaps + 0x40 range) + NEAR-MISS
+
+More no-data probes, 0x0a guarded each time:
+| opcode | reply | note |
+|--------|-------|------|
+| 0x1b,0x20,0x21,0x22,0x2a,0x2c,0x2d | ERROR (02) | all node/room/key cluster gaps uniform ERROR → no unauthenticated handler in the node range |
+| 0x40 | **NACK (01)** | first non-ERROR: a *recognized* command (distinct from catch-all ERROR) |
+| 0x41 | **NACK (01)** | recognized family continues |
+| 0x42 | ERROR(02) in reply, then **box went SILENT to all reads on that connection** | ANOMALY — stop condition hit |
+
+**Near-miss:** 0x42 made the box stop replying for the rest of that connection (after-snapshot = all "(no reply)"). A fresh-connection read-only snapshot immediately after showed the box fully alive and **0x0a byte-identical to baseline** — no damage, full recovery. Lesson: some opcodes cause box-WIDE adverse states (transient hang/session-drop), not just local ERROR/NACK. The next such opcode may not recover as gracefully. Probing paused here by rule; risk profile now proven to include box-wide effects.
+
+Signal worth noting: 0x40/0x41 are genuinely handled (NACK, not ERROR) — a recognized command family around 0x40. Following up requires sending arguments, which risks triggering a write/adverse state; not done without an explicit go-ahead.
