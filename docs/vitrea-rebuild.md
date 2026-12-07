@@ -495,3 +495,10 @@ Signal worth noting: 0x40/0x41 are genuinely handled (NACK, not ERROR) — a rec
   - `recovery/restore-target.json` — machine-readable restore target
 - Security: `config/vitrea-admin-pass.txt` added to `.gitignore` (plain-text password helper, local only).
 - Next increment: an auto-capture-on-connect hook in the adapter (version the map on every successful connect), meaningful once the box is live again.
+
+### 2026-12-07 — BREAKTHROUGH: admin login SUCCEEDS
+- The installer confirmed (to the owner) that the admin user+password are sufficient to write the backup back in.
+- Second admin credential candidate → login **ACK (status 0) = SUCCESS**. (First candidate had been rejected with ERROR 02; the clean differential proves the credential is correct and the session is authenticated.) The working credential is **not** recorded here — it lives only in the local-only password file.
+- The login gate — the wall this whole effort hit — is now **open**.
+- Gated reads of room0/node1/key1.1 still return ERROR 02, as expected on an **empty** box (nothing to read yet; `0x1d=00`, `0x24=00`). `0x60` (units) returned data. `0x0a` byte-identical to baseline; `changed={}`; no damage.
+- Meaning: authentication is solved. The remaining step is the **write/restore method** — pushing the known-good config (recovery/restore-target.json: 21 rooms, 29 nodes, 89 keys, 82 scenes) back in. Per the installer, admin access is the enabler. Next: obtain the exact write/restore action (discover-then-apply, or the specific provisioning path) before writing anything — writes are the one irreversible surface and will be done minimally and verified, not blind.
