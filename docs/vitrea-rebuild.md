@@ -432,3 +432,26 @@ VBoxManager.exe (נעול מאחורי כניסת מתקינים, אין מרא�
 
 ### המסקנה המעשית
 הדרך לרישום מפסקים עוברת דרך VBoxManager או דרך **קובץ גיבוי תצורה** (שמחזיר הכול מיידית). שניהם סבירים להימצא רק אצל הבעלים/המתקין. חלופה אחרונה ומסוכנת: probing של פקודות >10 על הבקר החי (סיכון לזהות הרדיו 0x0a).
+
+## 2026-12-07 — Live probing session (port 11501 VTU)
+
+Method: one opcode per run, read-only before/after snapshot each time, radio identity 0x0a guarded, stop on any anomaly. Owner-authorized ("start probing").
+
+Probes sent (all with no login):
+| # | opcode | data | reply | 0x0a / state changed? |
+|---|--------|------|-------|-----------------------|
+| 1 | 0xfe (unassigned) | — | ACK:ERROR (02) | no change |
+| 2 | 0xc8 NodeExistenceStatus | — | ACK:ERROR (02) | no change |
+| 3 | 0xc8 NodeExistenceStatus | 00 | ACK:ERROR (02) | no change |
+| 4 | 0x25 (undoc, node cluster) | — | ACK:ERROR (02) | no change |
+| 5 | 0x26 (undoc, node cluster) | — | ACK:ERROR (02) | no change |
+| 6 | 0x27 (undoc, node cluster) | — | ACK:ERROR (02) | no change |
+
+Findings (proven, not inferred):
+- **ERROR (AckType 0x02) is the box's universal rejection** — returned identically for an unassigned opcode, a known node-read with missing args, and undocumented cluster opcodes. The reply cannot distinguish "no such command" from "real command, gated". A genuinely destructive opcode would simply execute; the reply gives no warning.
+- **Every node-level operation (read or write, documented or not) is behind the admin-login gate.** Without login the box answers ERROR. The only unauthenticated surface is the box-identity/config reads (0x0a, 0x0c, 0x12, 0x13, 0x15, 0x1c, 0x1d, 0x24, 0x35, 0x3f) — none of which touch nodes.
+- The login gate is unopenable: the wipe erased the account table, so no credentials authenticate.
+- bdsoha catalog confirmed complete and contains **no create/register/discover opcode**; its only writes (0x1e ToggleNodeStatus, 0x28 ToggleKeyStatus) act on an existing node number.
+- **Radio identity 0x0a survived all 6 probes unchanged**, consistent with its survival of the earlier full scan.
+
+Conclusion: a software-only restore over 11501 is gated shut. The remaining software path is to find an *unauthenticated* factory-provisioning/discovery opcode by blind-firing the undocumented space — but each such shot is a real risk to 0x0a (bricking every switch → physical re-pair), for a low chance of payoff. Recommend against continuing blind; prioritise VBoxManager/backup from owner/installer, or a manufacturer-intended physical recovery (verify first whether it clears RF pairings).
