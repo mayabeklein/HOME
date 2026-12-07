@@ -472,3 +472,10 @@ Signal worth noting: 0x40/0x41 are genuinely handled (NACK, not ERROR) — a rec
 
 ### 2026-12-07 — login-open test (autonomous)
 - probe17: empty-credential login (0x01, lenUser=0/lenPass=0) → ERROR. Wipe did NOT leave admin blank-open. 0x0a intact. The decisive remaining 0x0a-safe test is a login with the manufacturer *default* admin credentials (wipe may have reverted admin auth to factory default). Blocked only on the owner pasting those defaults into secrets.local.json (vitreaAdmin) — Claude does not type passwords by standing rule.
+
+### 2026-12-07 — tool hunt exhausted + build-our-own verdict
+- VBoxManager / "VBox Pro Manager" is NOT published anywhere public: vitrea-sh.com has no download/support page (dealer login + distributor list only), no mirror, no archive, no forum, no GitHub. Name collides with Oracle VBoxManage and Vital Images' "Vitrea" medical app (both unrelated).
+- A full .vbkp backup was found and secured locally (non-git): unencrypted, contains accounts+rooms+nodes+keys+scenes; 2021 node numbering differs from the 2026 live map.
+- The RTI project (.rti, OLE compound) embeds a Vitrea control driver (ASCII control port; fixed control password stored out-of-repo). Control-only, no provisioning.
+- vitrea_host PyPI pkg: control+status only. No provisioning.
+- VERDICT: provisioning (writing config to a blank box) exists in ZERO public code — only in VBoxManager. Build-our-own is possible ONLY after observing the real tool once (capture its traffic). So obtaining/running VBoxManager once = both the immediate restore AND the key to a permanent independent tool. The only alternative is live radio-identity-risking probing (rejected while a perfect backup exists).
