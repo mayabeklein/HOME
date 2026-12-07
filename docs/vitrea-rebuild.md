@@ -479,3 +479,19 @@ Signal worth noting: 0x40/0x41 are genuinely handled (NACK, not ERROR) — a rec
 - The RTI project (.rti, OLE compound) embeds a Vitrea control driver (ASCII control port; fixed control password stored out-of-repo). Control-only, no provisioning.
 - vitrea_host PyPI pkg: control+status only. No provisioning.
 - VERDICT: provisioning (writing config to a blank box) exists in ZERO public code — only in VBoxManager. Build-our-own is possible ONLY after observing the real tool once (capture its traffic). So obtaining/running VBoxManager once = both the immediate restore AND the key to a permanent independent tool. The only alternative is live radio-identity-risking probing (rejected while a perfect backup exists).
+
+### 2026-12-07 — admin login test with installer-provided credentials
+- A technician who formerly supplied Vitrea gave candidate admin credentials (user `admin`, two password guesses). The owner pasted one into a **local-only** file (`config/vitrea-admin-pass.txt`, gitignored; the tool reads it, Claude never types it).
+- Single login over 11501 after waiting out the cool-down (one attempt, no loop) → **ERROR (02)**. Login rejected.
+- Post-login read-only snapshot: box confirmed **WIPED, not merely locked** — RoomCount `0x1d=00`, NodeCount `0x24=00` (zero rooms, zero nodes). `0x12` now returns a box-level city/timezone string; box metadata survives, the node/room DB does not.
+- Radio identity `0x0a` byte-identical to baseline; `changed={}`; no damage.
+- Interpretation: either the account table was wiped (so no credential authenticates) or this specific guess is wrong. One candidate remains for a single future attempt after a safe wait. **But even a successful admin login would not bring nodes back** — the box DB is empty and we still lack the provisioning/write protocol. Admin login is now a secondary diagnostic, not a restore path.
+
+### 2026-12-07 — KLEIN backup/restore safeguard (never-again)
+- New tool `ops/vitrea-backup.mjs`: versions the house map locally (`data/vitrea-recovery/backups/`, gitignored) and exports a **git-tracked known-good** copy to `recovery/`. Modes: `snapshot | seed | list | show | diff | export-canonical`. It never talks to the box — it versions the map the hub already reads, so there is no protocol duplication.
+- Seeded from the recovered 2026-12-06 map (**21 rooms, 29 nodes, 89 keys, 82 scenes**). The config is now safe in git:
+  - `recovery/vitrea-map.known-good.json` — the authoritative config snapshot
+  - `recovery/restore-plan.md` — human-readable, room by room
+  - `recovery/restore-target.json` — machine-readable restore target
+- Security: `config/vitrea-admin-pass.txt` added to `.gitignore` (plain-text password helper, local only).
+- Next increment: an auto-capture-on-connect hook in the adapter (version the map on every successful connect), meaningful once the box is live again.

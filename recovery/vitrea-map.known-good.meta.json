@@ -1,0 +1,13 @@
+{
+  "id": "2026-12-07T20-19-10-826Z",
+  "at": "2026-12-07T20:19:10.827Z",
+  "source": "seed:vitrea-map-2026-12-06.json",
+  "hash": "a0444b075b2e692fd41c0756dc311af6fa959eb0c7411c118ca5fda56ed809a7",
+  "counts": {
+    "rooms": 21,
+    "nodes": 29,
+    "keys": 89,
+    "scenes": 82,
+    "scenesNamed": 65
+  }
+}

@@ -4,3 +4,7 @@ backups/
 secrets.local.json
 vitrea-map.json
 node_modules/
+
+# never commit the admin-password helper file (plain text, local only)
+config/vitrea-admin-pass.txt
+*-pass.txt

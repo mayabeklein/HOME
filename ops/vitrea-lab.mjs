@@ -79,6 +79,14 @@ function secrets(which = 'admin') {
   const s = JSON.parse(readFileSync(join(root, 'config', 'secrets.local.json'), 'utf8'));
   // which='app' reuses the app credentials the owner already stored (no new password needed).
   const cred = which === 'app' ? s.vitrea : s.vitreaAdmin;
+  // Owner-friendly fallback for the admin login: instead of editing JSON, the owner may paste
+  // ONLY the password into a plain text file (config/vitrea-admin-pass.txt). User defaults to "admin".
+  if (which !== 'app' && !cred?.password) {
+    try {
+      const pw = readFileSync(join(root, 'config', 'vitrea-admin-pass.txt'), 'utf8').trim();
+      if (pw) return { user: (cred?.user) || 'admin', password: pw };
+    } catch { /* no plain-text password file yet */ }
+  }
   if (!cred?.user || !cred?.password) throw new Error(`credentials for "${which}" missing in config/secrets.local.json`);
   return cred;
 }
