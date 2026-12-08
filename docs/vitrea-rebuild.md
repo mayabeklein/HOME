@@ -574,3 +574,56 @@ KLEIN's own tools updated: `ops/vitrea-sim.mjs` (now speaks the real opcodes, no
 - **Three operational facts learned on hardware:** (1) a **floor must exist first** — `DefineRoom` dereferences the room's floor, so a wiped box rejects a room until its floor is defined; (2) **room ids must be low/in-range** — id 250 → ERROR, id 1 → ACK; (3) `SaveDataToFlash` emits an **extra async response frame**, so the client must match replies by **msgId** (now done) and drop unsolicited frames.
 - **Status:** the single biggest unknown of the whole project — can KLEIN write config to the box, safely, without the vendor — is now **answered: yes.** Floors+rooms are fully restorable right now (byte-exact, RF-safe, reversible).
 - **Remaining for a complete restore:** byte-extract the payloads of `SetNodeGeneralParameters 0x26`, `SetKeyOnlineParameters 0x2c/0x2d`, `SetScenarioParameters 0x32` (complex objects: NodeKey, Scenario), then one full restore from `recovery/restore-target.json` + flash. **Open question still to resolve:** whether node *control* returns from DB-only node metadata, or whether the node→RF-address map must be reloaded from the backup WhiteList (`SaveOption.WhiteList=4` / `GetCoexistenceCode 0x0c`) — this decides whether switches respond to app/central control without any re-pairing.
+
+## 2026-12-08 — FULL NATIVE FLASH IMAGE CAPTURED (read-only)
+
+- `ops/vitrea-box-image.mjs` read the whole configuration flash: **1888/1888 pages** (256 B each, 483,328 B), no reconnects, `0x0a` identical before and after. The image is stored locally only (`HomeHub/backups/vitrea-image/`, outside git).
+- The first attempt hung for ~54 minutes: the box dropped the stream and the tool kept waiting on per-page timeouts. The tool now detects a closed socket, opens a new session and resumes from the same page (max 5 reconnects, one login per session, a rejected login stops the run).
+- **Identity check:** no fragment (≥4 bytes, either byte order) of the live `0x0a` payload appears anywhere in today's image. Evidence that the radio identity lives outside the page-backup region, so a page restore should not touch it. Evidence, not proof: the restore opcodes (0x82/0x83/0x84) have never been sent to the live box.
+- **2021 `.vbkp` vs today:** the `.vbkp` is a 74-byte UTF-16 header + image, no trailer (corrected 2026-12-08 from `VBoxClient.ParseBackup`; an earlier note said 68 + 6), but only the empty pages match today's layout page-for-page (with the correct 74-byte offset: 459 identical, all empty; 842 differ; 312 hold data in 2021 and are empty now; 275 hold data now and were empty in 2021). The two images are not a simple "same layout, some pages wiped" pair, so the 2021 image must not be assumed to be a drop-in restore.
+- **What this gives us:** a rollback point. Any future write experiment can be preceded by this image, and the safest first test of the restore path is to write today's own image back (content-identical, so a working restore changes nothing).
+- Open decision (Maya): how to bring the node registry back - native restore stream, or RF re-commissioning (0x14 + pressing each switch).
+
+## 2026-12-08 — NATIVE RESTORE PATH PROVEN ON THE LIVE BOX (identical image written back)
+
+Maya chose the staged native restore. Stage 1 - write today's own image back - is done and verified end to end.
+
+- **Vendor flow, read statically from `VConnect.dll` (`VBoxClient.DoRestore`, nothing executed):** `ToggleHeartbeat 0x08 [0,0]` → `RestoreRequest 0x82` (reply `[pageSize hi,lo]`, vendor timeout 120 s; the tool refuses when it differs from the backup's page size) → `RestoreSendData 0x83 [page hi,lo][pageSize bytes]` → ACK for every page 0..N-1 (vendor: 1 s timeout, 30 retries) → `RestoreFinish 0x84` → `ResetController 0x96 [0]`. **`0x96 [1]` is "restore factory defaults" - never send it.** On failure the vendor sends `0x84` and does not reset.
+- **`.vbkp` format (from `formBackup` / `ParseBackup`):** 74-byte UTF-16LE header `VBOXBKP` + `ddMMyyyyHHmmss` + 8-digit page count + 8-digit page size, then the raw pages. No trailer, no checksum.
+- **Tool:** `ops/vitrea-box-restore.mjs`. Dry run by default; `--live` writes; without `--allow-different` the file must equal the box's current flash; read-back verify before any restart; no restart when verification fails; `0x0a` compared before, after the write and after the restart. `ops/vitrea-sim.mjs` now models the flash stream (worst case: `0x82` erases everything) with `SIM_DROP_AT` fault injection; the tool recovered from a mid-stream disconnect on the simulator.
+- **Live run:** pre-read identical to the file (0 pages differ) → `0x82` answered in ~3 s → 1888/1888 pages ACKed in ~50 s → `0x84` ACK → read-back 0 pages differ → `0x0a` unchanged → `0x96 [0]` ACK → controller back within 20 s → `0x0a` unchanged, flash again identical. **RESTORE VERIFIED END TO END.**
+- **Operational notes:** a first attempt stopped before writing because the box did not answer `0x0a` right after the previous session closed, and then refused connections for a short while - leave ~30 s between sessions. One verify stream dropped and was resumed in a new session.
+- **For stage 2 (2021 image, not done, needs Maya's decision):** the 2021 image and today's use the same record strides (4-page records in pages 32-686, 2-page records in 1040-1647), so the layout looks compatible, but no data page is identical. The current admin password is present in the 2021 image as well (checked offline, yes/no only), so an 11501 login should survive that restore. Open risks: firmware differences since 2021, IP settings stored in the image, and whether the node/RF map in it still matches the switches. Today's image is the rollback and the rollback path is now proven.
+
+## 2026-12-09 — 2021 CONFIGURATION RESTORED TO THE LIVE BOX
+
+Maya approved stage 2. The 2021 image is on the controller and verified.
+
+- **Pre-check that changed the plan:** page 0 of the image is the system record. Offsets 184-187 = controller IP, 188-191 = mask, 196-199 = gateway; 40-42 = node / room / floor counts; **60-63 = the coexistence code** (`GetCoexistenceCode 0x0c` returns exactly these 4 bytes); the last bytes are a save timestamp, not a checksum. The 2021 image carried the old LAN (a 192.168.1.x address and gateway), so writing it unmodified would have taken the box off today's network.
+- **What was written:** the 2021 pages with 7 bytes patched (IP + gateway of today's LAN), everything else untouched - `vbox-image-2021-netfix.bin`, local only. Tool run with `--live --allow-different`: 1429 pages differed before, 1888/1888 ACKed, read-back identical, restart, controller back in 20 s on the same address, flash identical after restart.
+- **Result (read-only checks after restart):** floors 3, rooms 21 (Hebrew names read back), nodes 35; `0x0a` unchanged; admin login on 11501 still works. The coexistence code is now the 2021 value - it differed from the post-wipe value, so the wipe had generated a new code while the switches kept the old one. `GetNodeStatus 0x23` / `GetNodeKeyStatus 0x29` return per-key states for the sampled nodes.
+- **Not yet proven:** that a command actually moves a switch (no light was toggled at night), and the hub's 11503 login with the restored user table. The hub retries on its own backoff; if its user is not among the restored 2021 app users, a parent enters one in the app's setup screen.
+- **Rollback:** `vbox-image-2026-12-08T21-36-54-913Z.bin` (the empty post-wipe state) with the same tool. Note it would also bring back the post-wipe coexistence code.
+
+## 2026-12-09 (night) — FIRST REAL SWITCH COMMAND AFTER THE RESTORE
+
+Proven end to end on port 11501 (admin session), seen by Maya with her own eyes:
+the guest-toilet light (node 25) went on for 20 s and off again.
+
+- **SetKeyStatus = opcode `0x28`**, data `[node, key, status, ratio, timerHi, timerLo]`, reply ACK.
+  Status is an ASCII letter: `O` on, `F` off, `R` released, `S` short, `L` long
+  (key status replies also use `P` press, `H` high, `N` normal). Plain switch: ratio 0, timer 0.
+- **Key numbering:** a single-key node answers on key `0` only (keys 1, 2 give ERROR).
+  Multi-key nodes answered on keys 1 and 2; whether they start at 0 or 1 is NOT settled,
+  so the name ↔ key mapping in `vitrea-map.json` must be re-checked before commanding them.
+  An earlier try on node 17 key 2 was ACKed but nobody saw the lamp (possibly the garden key).
+- **Session:** the box drops an idle admin session after a few seconds; poll (`0x29`) every ~2 s to keep it.
+- **Link indicator (inference, not documented):** byte 6 of the `0x29` reply is a small number
+  that drifts on 30 nodes and is `255` on 5 nodes: 18 (kitchen / dining), 33 (parents),
+  22 (Kai), 36 (outdoor kitchenette), 27 (not in the map). Node 18 also showed "on" while the
+  chandelier was physically off and refused SetKeyStatus with ERROR. These five look out of
+  radio contact with the controller; cause not yet known.
+- `GetNodeStatus 0x23 [node, 1]` (force refresh) answers with cmd `0xff`, empty.
+
+Still open: the five silent nodes, key numbering on multi-key nodes, and the hub's own
+login on 11503 (the hub does not use 11501 for control yet).

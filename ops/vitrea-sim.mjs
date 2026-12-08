@@ -34,6 +34,12 @@ const DEFINE_FLOOR = 0x16,   // [floorNo, nameLen, utf16name]
       SET_KEY      = 0x2c,   // SetKeyOnlineParameters   (payload modeled)
       SET_SCENE    = 0x32,   // SetScenarioParameters    (payload modeled)
       SAVE_FLASH   = 0x8c;   // [saveOption]  Rooms=2 Nodes=3 Scenarios=8 All=0xff
+// ---- native flash image stream (byte-exact from VConnect.dll; backup side verified live) ----
+const HEARTBEAT_TOGGLE = 0x08, BACKUP_REQ = 0x78, BACKUP_DATA = 0x79, BACKUP_FIN = 0x7a,
+      RESTORE_REQ = 0x82, RESTORE_DATA = 0x83, RESTORE_FIN = 0x84, RESET = 0x96;
+const PAGE = 256, PAGES = 1888;
+// Fault injection for testing the restore tool: SIM_DROP_AT=<page> closes the socket once at that page.
+let dropAt = process.env.SIM_DROP_AT === undefined ? -1 : Number(process.env.SIM_DROP_AT);
 const ERR = { OK: 0, ERROR: 2 };
 
 // A deliberately FAKE identity — the real controller's identity never lives in the repo.
@@ -49,7 +55,10 @@ const reply = (cmd, id, data = []) => {
 const ack = (id, status = ERR.OK) => reply(ACKOP, id, [status]);
 
 // Fresh empty box, exactly like ours after the wipe.
-const box = { rooms: new Map(), nodes: new Map(), keys: new Map(), scenes: new Map() };
+const box = { rooms: new Map(), nodes: new Map(), keys: new Map(), scenes: new Map(), restoring: false, resets: 0 };
+// A fake flash: deterministic pseudo-random content with some empty pages, like a real image.
+box.flash = Buffer.alloc(PAGE * PAGES, 0xff);
+for (let p = 0, x = 12345; p < PAGES; p++) if (p % 3) for (let i = 0; i < PAGE; i++) { x = (x * 1103515245 + 12345) & 0x7fffffff; box.flash[p * PAGE + i] = x >> 16 & 0xff; }
 
 function handle(cmd, id, data, sess) {
   const needAuth = () => (sess.auth ? null : ack(id, ERR.ERROR));
@@ -92,6 +101,25 @@ function handle(cmd, id, data, sess) {
       box.scenes.set(sceneId, name); return ack(id, ERR.OK); }
     case SAVE_FLASH: { const e = needAuth(); if (e) return e; return ack(id, ERR.OK); }  // real box persists to flash here
 
+    case HEARTBEAT_TOGGLE: { const e = needAuth(); if (e) return e; return ack(id, ERR.OK); }
+    case BACKUP_REQ: { const e = needAuth(); if (e) return e; return reply(BACKUP_REQ, id, [PAGE >> 8, PAGE & 0xff, PAGES >> 8, PAGES & 0xff]); }
+    case BACKUP_DATA: { const e = needAuth(); if (e) return e;
+      const p = (data[0] << 8) | data[1]; if (p >= PAGES) return ack(id, ERR.ERROR);
+      return reply(BACKUP_DATA, id, [data[0], data[1], ...box.flash.subarray(p * PAGE, p * PAGE + PAGE)]); }
+    case BACKUP_FIN: { const e = needAuth(); if (e) return e; return ack(id, ERR.OK); }
+    // Worst-case model of the real box: RestoreRequest ERASES the whole flash before any page arrives.
+    case RESTORE_REQ: { const e = needAuth(); if (e) return e;
+      box.flash.fill(0xff); box.restoring = true; return reply(RESTORE_REQ, id, [PAGE >> 8, PAGE & 0xff]); }
+    case RESTORE_DATA: { const e = needAuth(); if (e) return e;
+      const p = (data[0] << 8) | data[1];
+      if (!box.restoring || p >= PAGES || data.length !== PAGE + 2) return ack(id, ERR.ERROR);
+      if (p === dropAt) { dropAt = -1; return null; }                       // simulated stream loss
+      data.subarray(2).copy(box.flash, p * PAGE); return ack(id, ERR.OK); }
+    case RESTORE_FIN: { const e = needAuth(); if (e) return e; box.restoring = false; return ack(id, ERR.OK); }
+    case RESET: { const e = needAuth(); if (e) return e;
+      if (data[0] !== 0) { console.log('SIM: FACTORY-DEFAULT RESET REQUESTED - a real box would be wiped'); box.flash.fill(0xff); }
+      box.resets++; console.log('SIM: reset #' + box.resets); return ack(id, ERR.OK); }
+
     default: return ack(id, ERR.ERROR);   // unknown opcode -> ERROR, like the real box
   }
 }
@@ -110,7 +138,9 @@ const server = createServer(sock => {
       if (buf.length < total) break;
       const cmd = buf[4], id = buf[7], data = Buffer.from(buf.subarray(8, total - 1));
       buf = buf.subarray(total);
-      sock.write(handle(cmd, id, data, sess));
+      const out = handle(cmd, id, data, sess);
+      if (out === null) { sock.destroy(); return; }
+      sock.write(out);
     }
   });
   sock.on('error', () => {});

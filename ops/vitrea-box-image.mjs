@@ -43,48 +43,77 @@ const hex = b => Buffer.from(b).toString('hex');
 const u16 = s => { const b = Buffer.from(s, 'utf16le'); return [b.length, ...b]; };
 const hilo = n => [(n >> 8) & 0xff, n & 0xff];
 
-const s = new Socket(); let buf = Buffer.alloc(0), id = 0; const waiters = new Map();
+let s = null, alive = false, buf = Buffer.alloc(0), id = 0; const waiters = new Map();
 const tx = (c, d = [], to = 6000) => {
+  if (!alive) return Promise.resolve({ cmd: -1, data: Buffer.alloc(0) });
   id = (id % 255) + 1; const mid = id; const l = d.length + 2;
   const b = [0x56, 0x54, 0x55, 0x3e, c, (l >> 8) & 0xff, l & 0xff, mid, ...d]; b.push(b.reduce((a, x) => (a + x) & 0xff, 0));
   return new Promise(r => { const t = setTimeout(() => { waiters.delete(mid); r({ cmd: -1, data: Buffer.alloc(0) }); }, to);
     waiters.set(mid, f => { clearTimeout(t); r(f); }); s.write(Buffer.from(b)); });
 };
-s.on('data', c => { buf = Buffer.concat([buf, c]); while (buf.length >= 9) { let i = 0; while (i + 4 <= buf.length && !(buf[i] === 0x56 && buf[i + 1] === 0x54 && buf[i + 2] === 0x55 && buf[i + 3] === 0x3c)) i++; buf = buf.subarray(i); if (buf.length < 9) return; const l = (buf[5] << 8) | buf[6], total = 7 + l; if (buf.length < total) return; const f = { cmd: buf[4], fid: buf[7], data: Buffer.from(buf.subarray(8, total - 1)) }; buf = buf.subarray(total); const w = waiters.get(f.fid); if (w) { waiters.delete(f.fid); w(f); } } });
+const onData = c => { buf = Buffer.concat([buf, c]); while (buf.length >= 9) { let i = 0; while (i + 4 <= buf.length && !(buf[i] === 0x56 && buf[i + 1] === 0x54 && buf[i + 2] === 0x55 && buf[i + 3] === 0x3c)) i++; buf = buf.subarray(i); if (buf.length < 9) return; const l = (buf[5] << 8) | buf[6], total = 7 + l; if (buf.length < total) return; const f = { cmd: buf[4], fid: buf[7], data: Buffer.from(buf.subarray(8, total - 1)) }; buf = buf.subarray(total); const w = waiters.get(f.fid); if (w) { waiters.delete(f.fid); w(f); } } };
+
+const sleep = ms => new Promise(res => setTimeout(res, ms));
+// One login attempt per session, never a loop: a rejected login ends the run.
+async function openSession() {
+  if (s) s.destroy();
+  buf = Buffer.alloc(0); waiters.clear();
+  s = new Socket(); s.on('data', onData);
+  s.on('close', () => { alive = false; }); s.on('error', () => { alive = false; });
+  await new Promise((res, rej) => { s.once('error', rej); s.connect(PORT, HOST, res); });
+  alive = true;
+  const login = await tx(0x01, [...u16('admin'), ...u16(pass)]);
+  if (!(login.cmd === 0 && login.data[0] === 0)) { console.error('login rejected - stopping (no retry)'); process.exit(1); }
+  const br = await tx(0x78, [], 15000);
+  return { pageSize: (br.data[0] << 8) | br.data[1], numPages: (br.data[2] << 8) | br.data[3], raw: hex(br.data) };
+}
 
 (async () => {
-  await new Promise((res, rej) => { s.setTimeout(15000); s.on('error', rej); s.connect(PORT, HOST, res); });
-  const login = await tx(0x01, [...u16('admin'), ...u16(pass)]);
-  if (!(login.cmd === 0 && login.data[0] === 0)) { console.error('login failed'); process.exit(1); }
+  const { pageSize, numPages, raw } = await openSession();
   console.log('login OK');
   const base = hex((await tx(0x0a)).data);
-
-  const br = await tx(0x78, [], 15000);
-  const pageSize = (br.data[0] << 8) | br.data[1];
-  const numPages = (br.data[2] << 8) | br.data[3];
   console.log(`BackupRequest -> pageSize=${pageSize}, numPages=${numPages}, total=${pageSize * numPages} bytes`);
-  if (!pageSize || !numPages) { console.error('bad backup header:', hex(br.data)); process.exit(1); }
+  if (!pageSize || !numPages) { console.error('bad backup header:', raw); process.exit(1); }
 
+  // The box drops the stream now and then. Three misses in a row means the session is gone:
+  // open a fresh one and resume from the same page (at most MAX_RECONNECT times, then give up
+  // and keep what was read - missing pages stay 0xff and are listed).
+  const MAX_RECONNECT = 5;
   const image = Buffer.alloc(pageSize * numPages, 0xff);
-  let got = 0, empty = 0; const skipped = [];
+  let got = 0, empty = 0, misses = 0, reconnects = 0; const skipped = [];
   for (let p = 0; p < numPages; p++) {
     let r = null;
-    for (let attempt = 0; attempt < 10; attempt++) {
-      r = await tx(0x79, hilo(p), 6000);
+    for (let attempt = 0; attempt < 3 && alive; attempt++) {
+      r = await tx(0x79, hilo(p), 4000);
       if (r.cmd === 0x79 && r.data.length >= 2) break;
       r = null;
-      await new Promise(res => setTimeout(res, 120));
+      await sleep(150);
     }
-    if (!r) { skipped.push(p); if (p % 100 !== 0) process.stdout.write(`\r  page ${p}/${numPages} (skipped ${skipped.length})`); continue; }
+    if (!r) {
+      misses++;
+      if ((misses >= 3 || !alive) && reconnects < MAX_RECONNECT) {
+        reconnects++; console.log(`  stream lost at page ${p} - reconnect ${reconnects}/${MAX_RECONNECT}`);
+        await sleep(2000);
+        try {
+          await openSession();
+          const back = misses - 1;                 // earlier misses of this streak were already listed
+          if (back > 0) skipped.length -= back;
+          p -= back + 1; misses = 0; continue;     // resume from the first page of the streak
+        } catch { /* fall through to skip */ }
+      }
+      if (!alive && reconnects >= MAX_RECONNECT) { for (let q = p; q < numPages; q++) skipped.push(q); break; }
+      skipped.push(p); continue;
+    }
+    misses = 0;
     const pno = (r.data[0] << 8) | r.data[1];
     r.data.subarray(2).copy(image, pno * pageSize);
     got++;
     if (r.data.subarray(2).every(x => x === 0xff)) empty++;
-    await new Promise(res => setTimeout(res, 8));        // light pacing keeps the box stream stable
-    if (p % 100 === 0) process.stdout.write(`\r  page ${p}/${numPages}`);
+    await sleep(8);        // light pacing keeps the box stream stable
+    if (p % 100 === 0) console.log(`  page ${p}/${numPages}`);
   }
-  if (skipped.length) console.log(`\n  ${skipped.length} page(s) skipped after retries:`, skipped.slice(0, 30), skipped.length > 30 ? '…' : '');
-  process.stdout.write(`\r  pages read: ${got}/${numPages} (${empty} all-0xff)        \n`);
+  if (skipped.length) console.log(`  ${skipped.length} page(s) missing:`, skipped.slice(0, 30), skipped.length > 30 ? '…' : '');
+  console.log(`  pages read: ${got}/${numPages} (${empty} all-0xff), reconnects: ${reconnects}`);
   await tx(0x7a);
   const now = hex((await tx(0x0a)).data);
   console.log('0x0a intact after backup:', now === base);
