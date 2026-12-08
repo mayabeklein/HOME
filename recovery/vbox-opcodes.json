@@ -1,0 +1,417 @@
+﻿{
+    "SetAdvancedParametersCommand":  {
+                                         "params":  "Int32,Int32",
+                                         "dec":  105,
+                                         "opcode":  "0x69"
+                                     },
+    "GetAdvancedParametersCommand":  {
+                                         "params":  "",
+                                         "dec":  106,
+                                         "opcode":  "0x6a"
+                                     },
+    "SetRs485StringParametersCommand":  {
+                                            "params":  "RsString",
+                                            "dec":  112,
+                                            "opcode":  "0x70"
+                                        },
+    "SetNodeGeneralParametersCommand":  {
+                                            "params":  "Byte,Byte,Byte",
+                                            "dec":  38,
+                                            "opcode":  "0x26"
+                                        },
+    "ToggleNodeRegistrationCommand":  {
+                                          "params":  "Boolean",
+                                          "dec":  20,
+                                          "opcode":  "0x14"
+                                      },
+    "BackupDataCommand":  {
+                              "params":  "Int32",
+                              "dec":  121,
+                              "opcode":  "0x79"
+                          },
+    "SetCustomerParametersCommand":  {
+                                         "params":  "User,CustomerParameterType",
+                                         "dec":  5,
+                                         "opcode":  "0x05"
+                                     },
+    "RestoreSendDataCommand":  {
+                                   "params":  "Int32,Byte[]",
+                                   "dec":  131,
+                                   "opcode":  "0x83"
+                               },
+    "SetScenarioParametersCommand":  {
+                                         "params":  "Scenario",
+                                         "dec":  50,
+                                         "opcode":  "0x32"
+                                     },
+    "GetRs485StringParametersCommand":  {
+                                            "params":  "Int32",
+                                            "dec":  113,
+                                            "opcode":  "0x71"
+                                        },
+    "DefineGroupCommand":  {
+                               "params":  "Group",
+                               "dec":  70,
+                               "opcode":  "0x46"
+                           },
+    "DefineFloorCommand":  {
+                               "params":  "Floor",
+                               "dec":  22,
+                               "opcode":  "0x16"
+                           },
+    "SetCoexistenceCodeCommand":  {
+                                      "params":  "Byte[]",
+                                      "dec":  11,
+                                      "opcode":  "0x0b"
+                                  },
+    "HeartBeatCommand":  {
+                             "params":  "",
+                             "dec":  7,
+                             "opcode":  "0x07"
+                         },
+    "GetAcParametersCommand":  {
+                                   "params":  "",
+                                   "dec":  181,
+                                   "opcode":  "0xb5"
+                               },
+    "BackupRequestCommand":  {
+                                 "params":  "",
+                                 "dec":  120,
+                                 "opcode":  "0x78"
+                             },
+    "RenumberNodeCommand":  {
+                                "params":  "Byte,Byte",
+                                "dec":  32,
+                                "opcode":  "0x20"
+                            },
+    "BaseCommand":  {
+                        "params":  "Byte,Type,Boolean",
+                        "dec":  2,
+                        "opcode":  "0x02"
+                    },
+    "GetRs485ParametersCommand":  {
+                                      "params":  "",
+                                      "dec":  111,
+                                      "opcode":  "0x6f"
+                                  },
+    "GetScenarioParametersCommand":  {
+                                         "params":  "Byte",
+                                         "dec":  51,
+                                         "opcode":  "0x33"
+                                     },
+    "GetScenarioNumbersCommand":  {
+                                      "params":  "",
+                                      "dec":  53,
+                                      "opcode":  "0x35"
+                                  },
+    "GetNodeStatusCommand":  {
+                                 "params":  "Byte,Boolean",
+                                 "dec":  35,
+                                 "opcode":  "0x23"
+                             },
+    "GetCoordinatorParametersCommand":  {
+                                            "params":  "",
+                                            "dec":  10,
+                                            "opcode":  "0x0a"
+                                        },
+    "SetAcOperationCommand":  {
+                                  "params":  "AcOperation",
+                                  "dec":  182,
+                                  "opcode":  "0xb6"
+                              },
+    "DeleteFloorCommand":  {
+                               "params":  "Int32",
+                               "dec":  24,
+                               "opcode":  "0x18"
+                           },
+    "GetRoomNumbersCommand":  {
+                                  "params":  "",
+                                  "dec":  29,
+                                  "opcode":  "0x1d"
+                              },
+    "ToggleHeartbeatCommand":  {
+                                   "params":  "Boolean,Boolean",
+                                   "dec":  8,
+                                   "opcode":  "0x08"
+                               },
+    "SetMacroStatusCommand":  {
+                                  "params":  "Macro,MacroStatus",
+                                  "dec":  62,
+                                  "opcode":  "0x3e"
+                              },
+    "ReplaceNodeCommand":  {
+                               "params":  "Int32,Int32",
+                               "dec":  34,
+                               "opcode":  "0x22"
+                           },
+    "SetIpParametersCommand":  {
+                                   "params":  "IPParameterType,VBoxSettings",
+                                   "dec":  3,
+                                   "opcode":  "0x03"
+                               },
+    "GetDstParametersCommand":  {
+                                    "params":  "",
+                                    "dec":  19,
+                                    "opcode":  "0x13"
+                                },
+    "RestoreRequestCommand":  {
+                                  "params":  "",
+                                  "dec":  130,
+                                  "opcode":  "0x82"
+                              },
+    "GetInternalUnitStatusesCommand":  {
+                                           "params":  "",
+                                           "dec":  96,
+                                           "opcode":  "0x60"
+                                       },
+    "SetDstParametersCommand":  {
+                                    "params":  "DstTypes,DateTime,DateTime,NtpOptions",
+                                    "dec":  14,
+                                    "opcode":  "0x0e"
+                                },
+    "SetOutputPortStatusCommand":  {
+                                       "params":  "Byte,Byte",
+                                       "dec":  97,
+                                       "opcode":  "0x61"
+                                   },
+    "GetFloorParametersCommand":  {
+                                      "params":  "Byte",
+                                      "dec":  23,
+                                      "opcode":  "0x17"
+                                  },
+    "GetIpParameterCommand":  {
+                                  "params":  "IPParameterType",
+                                  "dec":  4,
+                                  "opcode":  "0x04"
+                              },
+    "ResetControllerCommand":  {
+                                   "params":  "ResetOption",
+                                   "dec":  150,
+                                   "opcode":  "0x96"
+                               },
+    "SetMacroParametersCommand":  {
+                                      "params":  "Macro",
+                                      "dec":  60,
+                                      "opcode":  "0x3c"
+                                  },
+    "SetKeyStatusCommand":  {
+                                "params":  "Byte,Byte,SetKeyStatus,Byte,Int32",
+                                "dec":  40,
+                                "opcode":  "0x28"
+                            },
+    "DeleteRoomCommand":  {
+                              "params":  "Int32",
+                              "dec":  27,
+                              "opcode":  "0x1b"
+                          },
+    "SetKeyCategoryCommand":  {
+                                  "params":  "KeyCategory",
+                                  "dec":  100,
+                                  "opcode":  "0x64"
+                              },
+    "DefineMultiwayCommand":  {
+                                  "params":  "Multiway",
+                                  "dec":  80,
+                                  "opcode":  "0x50"
+                              },
+    "ExecuteRs485StringCommand":  {
+                                      "params":  "RsString",
+                                      "dec":  115,
+                                      "opcode":  "0x73"
+                                  },
+    "GetCustomerLocationCommand":  {
+                                       "params":  "",
+                                       "dec":  18,
+                                       "opcode":  "0x12"
+                                   },
+    "GetSystemGeomtryCommand":  {
+                                    "params":  "",
+                                    "dec":  21,
+                                    "opcode":  "0x15"
+                                },
+    "SetAcOperationModeCommand":  {
+                                      "params":  "Int32,AcPowerStates,AcModes,AcFanSpeeds,Int32",
+                                      "dec":  184,
+                                      "opcode":  "0xb8"
+                                  },
+    "SetKeyOfflineParametersCommand":  {
+                                           "params":  "NodeKey",
+                                           "dec":  42,
+                                           "opcode":  "0x2a"
+                                       },
+    "ResetCoordinatorCommand":  {
+                                    "params":  "ResetOptions",
+                                    "dec":  13,
+                                    "opcode":  "0x0d"
+                                },
+    "SetCustomerLocationCommand":  {
+                                       "params":  "GeoLocation",
+                                       "dec":  17,
+                                       "opcode":  "0x11"
+                                   },
+    "SetKeyOnlineParametersCommand":  {
+                                          "params":  "NodeKey",
+                                          "dec":  44,
+                                          "opcode":  "0x2c"
+                                      },
+    "GetNodeNumbersCommand":  {
+                                  "params":  "",
+                                  "dec":  36,
+                                  "opcode":  "0x24"
+                              },
+    "GetKeyParametersCommand":  {
+                                    "params":  "Byte,Byte",
+                                    "dec":  43,
+                                    "opcode":  "0x2b"
+                                },
+    "SetAcParametersCommand":  {
+                                   "params":  "Int32,Int32,Int32,Int32,Int32,Int32,Int32",
+                                   "dec":  180,
+                                   "opcode":  "0xb4"
+                               },
+    "SetRs485ParametersCommand":  {
+                                      "params":  "Int32,Int32,Int32,Int32",
+                                      "dec":  110,
+                                      "opcode":  "0x6e"
+                                  },
+    "SetSystemTimeCommand":  {
+                                 "params":  "DateTime",
+                                 "dec":  15,
+                                 "opcode":  "0x0f"
+                             },
+    "GetMacroNumbersCommand":  {
+                                   "params":  "",
+                                   "dec":  63,
+                                   "opcode":  "0x3f"
+                               },
+    "GetNodeKeyStatusCommand":  {
+                                    "params":  "Byte,Byte",
+                                    "dec":  41,
+                                    "opcode":  "0x29"
+                                },
+    "GetScenarioStatusCommand":  {
+                                     "params":  "Scenario",
+                                     "dec":  55,
+                                     "opcode":  "0x37"
+                                 },
+    "GetRoomParametersCommand":  {
+                                     "params":  "Byte",
+                                     "dec":  26,
+                                     "opcode":  "0x1a"
+                                 },
+    "SetKeyOnlineParametersTwoCommand":  {
+                                             "params":  "NodeKey",
+                                             "dec":  45,
+                                             "opcode":  "0x2d"
+                                         },
+    "BackupFinishCommand":  {
+                                "params":  "",
+                                "dec":  122,
+                                "opcode":  "0x7a"
+                            },
+    "GetKeyCategoryCommand":  {
+                                  "params":  "Byte",
+                                  "dec":  101,
+                                  "opcode":  "0x65"
+                              },
+    "GetAcOperationParametersCommand":  {
+                                            "params":  "Int32",
+                                            "dec":  183,
+                                            "opcode":  "0xb7"
+                                        },
+    "GetSystemTimeCommand":  {
+                                 "params":  "",
+                                 "dec":  16,
+                                 "opcode":  "0x10"
+                             },
+    "DefineRoomCommand":  {
+                              "params":  "Room",
+                              "dec":  25,
+                              "opcode":  "0x19"
+                          },
+    "GetNodeGeneralParametersCommand":  {
+                                            "params":  "Byte",
+                                            "dec":  31,
+                                            "opcode":  "0x1f"
+                                        },
+    "SetGroupStatusCommand":  {
+                                  "params":  "Int32,GroupStatus",
+                                  "dec":  72,
+                                  "opcode":  "0x48"
+                              },
+    "SetScenarioStatusCommand":  {
+                                     "params":  "Scenario,ScenarioStatus",
+                                     "dec":  52,
+                                     "opcode":  "0x34"
+                                 },
+    "SetMultiwayStatusCommand":  {
+                                     "params":  "Int32,MultiwayStatus",
+                                     "dec":  82,
+                                     "opcode":  "0x52"
+                                 },
+    "GetMacroParametersCommand":  {
+                                      "params":  "Byte",
+                                      "dec":  61,
+                                      "opcode":  "0x3d"
+                                  },
+    "GetCoexistenceCodeCommand":  {
+                                      "params":  "",
+                                      "dec":  12,
+                                      "opcode":  "0x0c"
+                                  },
+    "GetAcOperationModeCommand":  {
+                                      "params":  "Int32",
+                                      "dec":  185,
+                                      "opcode":  "0xb9"
+                                  },
+    "GetMacroStatusCommand":  {
+                                  "params":  "Macro",
+                                  "dec":  65,
+                                  "opcode":  "0x41"
+                              },
+    "LoginCommand":  {
+                         "params":  "String,String",
+                         "dec":  1,
+                         "opcode":  "0x01"
+                     },
+    "GetRs485StringNumbersCommand":  {
+                                         "params":  "",
+                                         "dec":  114,
+                                         "opcode":  "0x72"
+                                     },
+    "RestoreFinishCommand":  {
+                                 "params":  "",
+                                 "dec":  132,
+                                 "opcode":  "0x84"
+                             },
+    "GetCustomerParametersCommand":  {
+                                         "params":  "Int32,CustomerParameterType",
+                                         "dec":  6,
+                                         "opcode":  "0x06"
+                                     },
+    "SaveDataToFlashCommand":  {
+                                   "params":  "SaveOption",
+                                   "dec":  140,
+                                   "opcode":  "0x8c"
+                               },
+    "GetFloorNumbersCommand":  {
+                                   "params":  "",
+                                   "dec":  28,
+                                   "opcode":  "0x1c"
+                               },
+    "GetMultiwayParametersCommand":  {
+                                         "params":  "Int32",
+                                         "dec":  81,
+                                         "opcode":  "0x51"
+                                     },
+    "GetGroupNumbersCommand":  {
+                                   "params":  "",
+                                   "dec":  73,
+                                   "opcode":  "0x49"
+                               },
+    "GetGroupParametersCommand":  {
+                                      "params":  "Byte",
+                                      "dec":  71,
+                                      "opcode":  "0x47"
+                                  }
+}

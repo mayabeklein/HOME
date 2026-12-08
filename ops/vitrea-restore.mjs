@@ -31,8 +31,10 @@ const DRY = has('--dry');
 
 // opcodes
 const ACKOP = 0x00, LOGIN = 0x01, ROOMCOUNT = 0x1d, NODEMETA = 0x1f, NODECOUNT = 0x24;
-// HYPOTHESIZED writes (proven only vs the simulator) — swap when the real ones are captured:
-const BEGIN = 0x50, SET_ROOM = 0x51, SET_NODE = 0x52, SET_KEY = 0x53, SET_SCENE = 0x54, APPLY = 0x55, WIPE = 0x5f;
+// REAL config-write opcodes — extracted statically from VConnect.dll (VBoxManager 6.6.1.0).
+// Rooms/flash are byte-exact (constructor IL). Node/key/scene opcodes confirmed; payloads modeled.
+const DEFINE_ROOM = 0x19, DELETE_ROOM = 0x1b, SET_NODE = 0x26, SET_KEY = 0x2c, SET_SCENE = 0x32,
+      SAVE_FLASH = 0x8c, SAVE_ALL = 0xff;
 
 function creds() {
   const user = opt('--user', 'admin');
@@ -80,7 +82,7 @@ const okAck = f => f.cmd === ACKOP && f.data[0] === 0;
   const keyTotal = nodes.reduce((a, n) => a + (n.keys?.length ?? 0), 0);
   console.log(`restore target: ${rooms.length} rooms, ${nodes.length} nodes, ${keyTotal} keys, ${scenes.length} scenes`);
   console.log(`destination: ${HOST}:${PORT} ${isSim ? '(SIMULATOR)' : '(REAL BOX)'}${DRY ? ' [dry-run]' : ''}`);
-  if (!isSim && !DRY) { console.error('REFUSING: real-box write is disabled until the real write opcodes are confirmed. Use --dry or the simulator.'); process.exit(2); }
+  if (!isSim && !DRY && !has('--live')) { console.error('REFUSING: real-box full write requires --live (rooms are byte-exact; node/key/scene payloads are still modeled). Use the simulator, --dry, or run ops/vitrea-first-write.mjs for the single reversible room test first.'); process.exit(2); }
 
   const c = new Client();
   await c.connect();
@@ -89,17 +91,17 @@ const okAck = f => f.cmd === ACKOP && f.data[0] === 0;
   try {
     if (!okAck(await c.tx(LOGIN, [...u16(user), ...u16(pass)]))) throw new Error('login failed');
     console.log('login OK');
-    if (!okAck(await c.tx(BEGIN))) throw new Error('enter-config rejected');
-    console.log('config mode entered');
-    if (has('--wipe')) { await c.tx(WIPE); }
-    for (const r of rooms) if (okAck(await c.tx(SET_ROOM, [r.id, 0, ...u16(r.name)]))) wrote.rooms++;
+    // No enter-config step: the real box writes directly after auth.
+    if (has('--wipe')) { for (const r of rooms) await c.tx(DELETE_ROOM, [r.id]); }
+    // DefineRoom (0x19): [roomNo, floorNo, nameLen, utf16name]  — u16() supplies [len, ...bytes]
+    for (const r of rooms) if (okAck(await c.tx(DEFINE_ROOM, [r.id, r.floor ?? 0, ...u16(r.name)]))) wrote.rooms++;
     for (const n of nodes) {
       if (okAck(await c.tx(SET_NODE, [...Buffer.from(n.raw, 'hex')]))) wrote.nodes++;
       for (const k of (n.keys ?? [])) if (okAck(await c.tx(SET_KEY, [...Buffer.from(k.raw, 'hex')]))) wrote.keys++;
     }
     for (const s of scenes) if (okAck(await c.tx(SET_SCENE, [s.id, ...u16(s.name)]))) wrote.scenes++;
-    if (!okAck(await c.tx(APPLY))) throw new Error('APPLY rejected');
-    console.log('APPLY OK');
+    if (!okAck(await c.tx(SAVE_FLASH, [SAVE_ALL]))) throw new Error('SaveDataToFlash rejected');
+    console.log('SaveDataToFlash OK');
     console.log('wrote:', JSON.stringify(wrote));
 
     // ---- verify by reading back ----

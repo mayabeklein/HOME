@@ -23,9 +23,17 @@ const PORT = Number(process.argv[2]) || 11511;
 // ---- opcodes (reads/control = PROVEN from live box + open-source clients) ----
 const ACKOP = 0x00, LOGIN = 0x01, IDENT = 0x0a, ROOMMETA = 0x1a, ROOMCOUNT = 0x1d,
       NODEMETA = 0x1f, NODECOUNT = 0x24, KEYPARAMS = 0x2b, UNITS = 0x60;
-// ---- HYPOTHESIZED config-write protocol (the single unknown; swap when captured) ----
-const HYP_BEGIN = 0x50, HYP_SET_ROOM = 0x51, HYP_SET_NODE = 0x52, HYP_SET_KEY = 0x53,
-      HYP_SET_SCENE = 0x54, HYP_APPLY = 0x55, HYP_WIPE = 0x5f;
+// ---- REAL config-write opcodes — extracted statically from VConnect.dll (VBoxManager 6.6.1.0) ----
+// Rooms/floors/flash are byte-exact (constructor IL read). Node/key/scene opcodes are confirmed from
+// the opcode map; their payload layout is modeled as raw-by-id until each is byte-extracted.
+const DEFINE_FLOOR = 0x16,   // [floorNo, nameLen, utf16name]
+      DELETE_FLOOR = 0x18,   // [floorNo]
+      DEFINE_ROOM  = 0x19,   // [roomNo, floorNo, nameLen, utf16name]
+      DELETE_ROOM  = 0x1b,   // [roomNo]
+      SET_NODE     = 0x26,   // SetNodeGeneralParameters (payload modeled)
+      SET_KEY      = 0x2c,   // SetKeyOnlineParameters   (payload modeled)
+      SET_SCENE    = 0x32,   // SetScenarioParameters    (payload modeled)
+      SAVE_FLASH   = 0x8c;   // [saveOption]  Rooms=2 Nodes=3 Scenarios=8 All=0xff
 const ERR = { OK: 0, ERROR: 2 };
 
 // A deliberately FAKE identity — the real controller's identity never lives in the repo.
@@ -45,7 +53,6 @@ const box = { rooms: new Map(), nodes: new Map(), keys: new Map(), scenes: new M
 
 function handle(cmd, id, data, sess) {
   const needAuth = () => (sess.auth ? null : ack(id, ERR.ERROR));
-  const needConfig = () => ((sess.auth && sess.config) ? null : ack(id, ERR.ERROR));
   switch (cmd) {
     case LOGIN: {
       // data = [uLen, user.., pLen, pass..]; sandbox accepts any non-empty credentials.
@@ -64,20 +71,26 @@ function handle(cmd, id, data, sess) {
     case KEYPARAMS: { const e = needAuth(); if (e) return e;
       const k = box.keys.get(`${data[0]}.${data[1]}`); return k ? reply(KEYPARAMS, id, [...Buffer.from(k.raw, 'hex')]) : ack(id, ERR.ERROR); }
 
-    // ---- writes (modeled): rejected until authenticated AND in config mode ----
-    case HYP_BEGIN: { if (!sess.auth) return ack(id, ERR.ERROR); sess.config = true; return ack(id, ERR.OK); }
-    case HYP_WIPE: { const e = needConfig(); if (e) return e; box.rooms.clear(); box.nodes.clear(); box.keys.clear(); box.scenes.clear(); return ack(id, ERR.OK); }
-    case HYP_SET_ROOM: { const e = needConfig(); if (e) return e;
+    // ---- writes: the real box rejects these with ERROR(02) until authenticated (no separate config mode) ----
+    case DEFINE_FLOOR: { const e = needAuth(); if (e) return e;
+      const floorNo = data[0]; const nameLen = data[1] ?? 0; const name = data.subarray(2, 2 + nameLen).toString('utf16le');
+      box.floors ??= new Map(); box.floors.set(floorNo, name); return ack(id, ERR.OK); }
+    case DEFINE_ROOM: { const e = needAuth(); if (e) return e;
+      // [roomNo, floorNo, nameLen, utf16name]  (byte-exact from DefineRoomCommand IL)
       const roomId = data[0]; const nameLen = data[2] ?? 0; const name = data.subarray(3, 3 + nameLen).toString('utf16le');
       box.rooms.set(roomId, name); return ack(id, ERR.OK); }
-    case HYP_SET_NODE: { const e = needConfig(); if (e) return e;
+    case DELETE_ROOM: { const e = needAuth(); if (e) return e;
+      box.rooms.delete(data[0]); return ack(id, ERR.OK); }
+    case DELETE_FLOOR: { const e = needAuth(); if (e) return e;
+      box.floors?.delete(data[0]); return ack(id, ERR.OK); }
+    case SET_NODE: { const e = needAuth(); if (e) return e;
       box.nodes.set(data[0], { raw: Buffer.from(data).toString('hex') }); return ack(id, ERR.OK); }
-    case HYP_SET_KEY: { const e = needConfig(); if (e) return e;
+    case SET_KEY: { const e = needAuth(); if (e) return e;
       box.keys.set(`${data[0]}.${data[1]}`, { raw: Buffer.from(data).toString('hex') }); return ack(id, ERR.OK); }
-    case HYP_SET_SCENE: { const e = needConfig(); if (e) return e;
+    case SET_SCENE: { const e = needAuth(); if (e) return e;
       const sceneId = data[0]; const nameLen = data[1] ?? 0; const name = data.subarray(2, 2 + nameLen).toString('utf16le');
       box.scenes.set(sceneId, name); return ack(id, ERR.OK); }
-    case HYP_APPLY: { const e = needConfig(); if (e) return e; return ack(id, ERR.OK); }  // real box saves + reboots here
+    case SAVE_FLASH: { const e = needAuth(); if (e) return e; return ack(id, ERR.OK); }  // real box persists to flash here
 
     default: return ack(id, ERR.ERROR);   // unknown opcode -> ERROR, like the real box
   }
