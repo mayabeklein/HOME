@@ -147,6 +147,7 @@ export class VitreaAdapter implements Adapter {
   reader: VtuReader | null = null;
   adminIndex = new Map<string, number>();   // "node:adminKey" -> key index used in entity ids
   adminInfo = { status: '', error: '', silent: 0 };
+  noLink = new Set<string>();               // entity ids whose switch the controller cannot hear
 
   constructor(d: DeviceConfig) { this.d = d; }
 
@@ -199,6 +200,7 @@ export class VitreaAdapter implements Adapter {
     for (const [id, ks] of byNode) {
       const node = this.map.nodes.find(n => n.id === id);
       // A node is followed only when the controller and the map agree on it, key by key: a wrong match would show one lamp's state on another.
+      if (!node && !ks.some(k => usableKey({ cls: 255, category: k.category, name: k.name }))) continue;   // a switch with factory key names only: nothing to show
       if (!node || node.keys.length !== ks.length || node.keys.some((k, i) => clean(k.name) !== clean(ks[i].name))) { skipped++; continue; }
       ks.forEach((k, i) => this.adminIndex.set(`${id}:${k.akey}`, i));
     }
@@ -212,8 +214,24 @@ export class VitreaAdapter implements Adapter {
     if (!k || !this.usable(k)) return;
     const id = this.keyId(s.node, key);
     // No radio contact: the controller's stored state is stale, so show "no contact" instead of a guess.
+    if (s.quality === NO_LINK) this.noLink.add(id); else this.noLink.delete(id);
     if (s.quality === NO_LINK) this.ctx!.update(id, { online: false, state: { on: false, moving: false, noLink: true } });
     else { this.setKey(s.node, key, s.status, s.ratio); this.ctx!.update(id, { state: { noLink: false } }); }
+  }
+
+  // Stage 2: on / off for plain lights only. Dimmers, blinds, boilers and scenarios wait until each was checked on the real house.
+  async adminCommand(entity: string, action: string): Promise<{ ok: boolean; error?: string }> {
+    const parts = entity.split('.');
+    const node = Number(parts[1]), key = Number(parts[2]);
+    const { k, cat } = this.info(node, key);
+    if (parts[1] === 'scene') return { ok: false, error: 'תרחישים עוד לא זמינים מהאפליקציה' };
+    if (!k || !this.usable(k)) return { ok: false, error: 'מפסק לא קיים' };
+    if (cat.kind !== 'light' || cat.dimmable) return { ok: false, error: 'הפריט הזה עוד לא נבדק מהאפליקציה. בינתיים מהמפסק בקיר.' };
+    if (action !== 'on' && action !== 'off') return { ok: false, error: 'פעולה לא מוכרת' };
+    const akey = [...this.adminIndex].find(([id, i]) => i === key && id.startsWith(`${node}:`))?.[0].split(':')[1];
+    if (akey === undefined) return { ok: false, error: 'המתג הזה לא במעקב' };
+    if (this.noLink.has(entity)) return { ok: false, error: 'לבקר אין קשר עם המתג הזה' };
+    return this.reader!.setKey(node, Number(akey), action === 'on');
   }
 
   adminDev(): void {
@@ -221,7 +239,7 @@ export class VitreaAdapter implements Adapter {
     const a = this.adminInfo, m = this.map;
     if (a.status === 'connected' && m) {
       const keys = m.nodes.reduce((n, x) => n + x.keys.filter(k => this.usable(k)).length, 0);
-      this.dev(true, { status: 'connected', readOnly: true, rooms: m.rooms.length, keys, scenes: m.scenes.length, mapBuilt: m.built, error: null });
+      this.dev(true, { status: 'connected', readOnly: false, lightsOnly: true, rooms: m.rooms.length, keys, scenes: m.scenes.length, mapBuilt: m.built, error: null });
     } else if (a.status === 'login-failed') this.dev(true, { status: 'login-failed', readOnly: true, error: a.error });
     else if (a.status === 'paused') this.dev(true, { status: 'reconnecting', readOnly: true, error: null });
     else this.dev(false, { status: 'error', readOnly: true, error: a.error });
@@ -451,7 +469,7 @@ export class VitreaAdapter implements Adapter {
   // entity: vitrea.<node>.<key> or vitrea.scene.<n>; action per kind (see app).
   async command(entity: string, action: string, value?: number): Promise<{ ok: boolean; error?: string }> {
     const c = this.client;
-    if (!c && this.reader) return { ok: false, error: 'בשלב הזה האפליקציה רק מציגה את מצב האורות. הפעלה מהאפליקציה תתווסף בשלב הבא.' };
+    if (!c && this.reader) return this.adminCommand(entity, action);
     if (!c || !this.map) return { ok: false, error: 'הבקר לא מחובר' };
     const parts = entity.split('.');
     const check = (r: Frame, op: number) => r.op === op || (r.op === OP.ACK && r.data[0] === 0);

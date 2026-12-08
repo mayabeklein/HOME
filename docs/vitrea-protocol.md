@@ -66,3 +66,11 @@ local file `config/vitrea-admin-pass.txt` exists; the hub then stops logging in 
 - `data/vitrea-admin.pause` (any content): the hub releases the channel for the backup / restore tools.
 
 Not in this stage: commands (the app answers that it only shows state), scenarios, rebuilding an existing map.
+
+### Stage 2 (2026-12-09): on / off for plain lights
+
+One control opcode was added to the admin reader: SetKeyStatus `0x28 [node, key, 'O' | 'F', ratio, timerHi, timerLo]`.
+The adapter uses it only for keys of kind light that are not dimmable, only for `on` / `off`, and refuses a key
+whose switch has no radio contact. The key is read back 0.5 s later. Dimmers, blinds, boilers, heaters and
+scenarios still answer "not checked yet" until each was verified on the real house.
+Verified live on node 25 (guest toilet), seen by Maya.
