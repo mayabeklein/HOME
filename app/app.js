@@ -1050,7 +1050,8 @@ $('shab').addEventListener('submit', async e => {
 function ruleWhen(r) {
   const days = r.days.length ? 'בימים ' + r.days.map(d => DAYS[d]).join(' ') : 'כל יום';
   if (r.trigger === 'after-on') return `נכבה לבד ${r.minutes} דקות אחרי שנדלק`;
-  if (r.trigger === 'time') return `${days} בשעה <bdi dir="ltr">${esc(r.time)}</bdi>`;
+  const run = r.action === 'on' && AUTO?.targets.find(t => t.id === r.entity)?.kind === 'boiler' ? ` · פועל ${r.minutes} דק׳ ונכבה לבד` : '';
+  if (r.trigger === 'time') return `${days} בשעה <bdi dir="ltr">${esc(r.time)}</bdi>${run}`;
   const base = r.trigger === 'sunrise' ? 'הזריחה' : 'השקיעה';
   return `${days}, ${r.offset ? Math.abs(r.offset) + ' דקות ' + (r.offset < 0 ? 'לפני ' : 'אחרי ') : 'עם '}${base}`;
 }
@@ -1069,6 +1070,8 @@ function autoForm(r) {
     ${trig === 'after-on' ? `<label>כמה דקות אחרי ההדלקה<input data-s="minutes" type="number" inputmode="numeric" min="1" max="720" value="${r.minutes || 60}"></label>
       <div class="meta small">חל על כל הדלקה, גם מהמפסק בקיר.</div>` : `
     <label>פעולה<select data-s="action">${Object.entries(acts).map(([k, v]) => opt(k, v, r.action)).join('')}</select></label>
+    ${target?.kind === 'boiler' && (acts[r.action] ? r.action : Object.keys(acts)[0]) === 'on' ? `<label>כמה זמן הדוד יפעל<select data-s="minutes">${[15, 20, 30, 45, 60, 90, 120, 180, 240].map(m => opt(m, m < 60 ? m + ' דקות' : m === 60 ? 'שעה' : m === 90 ? 'שעה וחצי' : m / 60 + ' שעות', Number(r.minutes) || 60)).join('')}</select></label>
+      <div class="meta small">הדוד נכבה לבד בסוף הזמן, גם אם מישהו הדליק אותו קודם.</div>` : ''}
     ${trig === 'time' ? `<label>שעה<input data-s="time" type="time" value="${esc(r.time || '07:00')}" required></label>`
       : `<label>הפרש בדקות (מינוס = לפני, 0 = בדיוק)<input data-s="offset" type="number" inputmode="numeric" min="-180" max="180" value="${r.offset || 0}" dir="ltr"></label>
          <div class="meta small">היום: זריחה <bdi dir="ltr">${hm(AUTO.sun.sunrise)}</bdi> · שקיעה <bdi dir="ltr">${hm(AUTO.sun.sunset)}</bdi>. מתעדכן לבד כל יום.</div>`}
@@ -1108,7 +1111,7 @@ $('auto').addEventListener('click', async e => {
 });
 $('auto').addEventListener('change', e => {
   // choosing another item or another "when" changes which fields the form needs
-  if (!e.target.matches('[data-s="entity"], [data-s="trigger"]')) return;
+  if (!e.target.matches('[data-s="entity"], [data-s="trigger"], [data-s="action"]')) return;
   const form = e.target.closest('form.sform'), b = readRule(form);
   const i = AUTO.rules.findIndex(r => r.id === b.id);
   const draft = { ...(i >= 0 ? AUTO.rules[i] : {}), ...b, minutes: Number(b.minutes) || 60, offset: Number(b.offset) || 0 };

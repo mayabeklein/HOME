@@ -104,6 +104,8 @@ export class Schedules {
 
   // the command that a rule's action stands for
   private command(r: Rule): [string, number | undefined] {
+    // a boiler switched on by the timetable runs for the rule's own minutes and then switches itself off
+    if (r.trigger !== 'after-on' && r.action === 'on' && this.deps.targets().find(t => t.id === r.entity)?.kind === 'boiler') return ['on', r.minutes];
     if (r.entity.startsWith('vitrea.')) return [r.action === 'run' ? 'on' : r.trigger === 'after-on' ? 'off' : r.action, undefined];
     if (r.action === 'z2off') return ['z2power', 0];
     return ['power', r.trigger === 'after-on' || r.action === 'off' ? 0 : 1];
@@ -158,11 +160,11 @@ export class Schedules {
     const time = String(b.time ?? '');
     if (trigger === 'time' && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new Error('חסרה שעה');
     const num = (v: unknown, lo: number, hi: number, def: number) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : def; };
-    const minutes = num(b.minutes, 1, 720, 60), offset = num(b.offset, -180, 180, 0);
+    const minutes = target.kind === 'boiler' && trigger !== 'after-on' ? num(b.minutes, 5, 240, 60) : num(b.minutes, 1, 720, 60), offset = num(b.offset, -180, 180, 0);
     const days = Array.isArray(b.days) ? [...new Set(b.days.map(Number).filter(d => d >= 0 && d <= 6))].sort() : [];
     let r = b.id ? this.rules.find(x => x.id === b.id) : undefined;
     if (!r) { r = { id: 's' + randomBytes(4).toString('hex'), name: '', enabled: true, entity: '', action: '', trigger, time: '', offset: 0, minutes: 60, days: [], last: '' }; this.rules.push(r); }
-    const what = trigger === 'after-on' ? `${target.name} · כיבוי אוטומטי` : `${target.name} · ${allowed[action]}`;
+    const what = trigger === 'after-on' ? `${target.name} · כיבוי אוטומטי` : `${target.name} · ${allowed[action]}${target.kind === 'boiler' && action === 'on' ? ` ל-${minutes} דק׳` : ''}`;
     Object.assign(r, { entity: target.id, action, trigger, time: trigger === 'time' ? time : '', offset, minutes, days: days.length === 7 ? [] : days,
       name: String(b.name ?? '').trim().slice(0, 60) || what, enabled: b.enabled === undefined ? r.enabled : !!b.enabled, last: '' });
     // a rule saved after today's hour has passed starts tomorrow, not immediately
