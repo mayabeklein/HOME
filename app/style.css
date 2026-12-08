@@ -275,6 +275,20 @@ main { padding:0 16px; max-width:1180px; }
 .hero h1 { font-family:var(--serif); font-weight:400; font-size:34px; margin:0; line-height:1.15; }
 .hero p { margin:6px 0 0; color:var(--stone); font-size:15.5px; line-height:1.45; }
 #crumb { margin-bottom:16px; }
+.crumb-back { display:inline-flex; align-items:center; gap:5px; margin-bottom:9px; padding:5px 11px 5px 9px; border:1px solid var(--line); border-radius:20px; background:rgba(39,29,23,.6); color:var(--stone); font:inherit; font-size:13px; cursor:pointer; }
+.crumb-back:hover { border-color:var(--hair); color:var(--linen); }
+.crumb-back svg { width:15px; height:15px; color:var(--brass); transform:rotate(-90deg); }
+
+/* admin console status strip — read-only health, reuses srow for the rest */
+.astrip { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:6px 0 4px; }
+.astat { display:flex; align-items:center; gap:10px; border:1px solid var(--line); border-radius:16px; padding:12px 13px; background:linear-gradient(160deg, var(--walnut2), var(--walnut)); }
+.astat svg { width:22px; height:22px; color:var(--brass); flex:none; }
+.astat b { display:block; font-size:14.5px; font-weight:600; color:var(--ivory); line-height:1.2; }
+.astat span { font-size:11.5px; color:var(--stone); }
+.astat.ok svg { color:var(--candle); } .astat.ok b { color:var(--linen); }
+.astat.warn { border-color:var(--hair); } .astat.warn svg { color:var(--candle); }
+.astat.bad { border-color:rgba(122,42,58,.6); background:rgba(122,42,58,.16); } .astat.bad svg { color:var(--bordeaux); }
+@media (max-width:620px) { .astrip { grid-template-columns:1fr; } }
 .chips, .moments { display:flex; gap:8px; overflow-x:auto; padding:14px 16px 4px; margin:0 -16px; scrollbar-width:none; }
 .chips::-webkit-scrollbar, .moments::-webkit-scrollbar { display:none; }
 .chip { flex:none; display:flex; align-items:center; gap:8px; height:44px; padding:0 14px; border-radius:22px; border:1px solid var(--line); background:rgba(39,29,23,.7); font:inherit; font-size:14.5px; color:var(--stone); white-space:nowrap; cursor:pointer; }
