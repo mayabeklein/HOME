@@ -243,8 +243,6 @@ export class VitreaAdapter implements Adapter {
     if (this.noLink.has(entity)) return { ok: false, error: 'לבקר אין קשר עם המתג הזה' };
     const v = Math.max(0, Math.min(100, Math.round(Number(value ?? 0))));
     const send = (on: boolean, ratio = 0, timer = 0) => this.reader!.setKey(where[0], where[1], on, ratio, timer);
-    // A gas fireplace is never lit remotely; switching it off is always allowed.
-    if (cat.kind === 'button' && k.name.includes('קמין') && action !== 'off') return { ok: false, error: 'את הקמין מדליקים רק מהמתג בקיר' };
     if (cat.kind === 'blind') {
       if (action === 'open') return send(true, 100);
       if (action === 'close') return send(true, 0);

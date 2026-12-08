@@ -237,7 +237,8 @@ function itemTile(it) {
   const icon = it.kind === 'light' ? 'light' : it.kind === 'button' && it.name.includes('מזגן') ? 'ac' : it.kind;
   if (!e || e.online === false) return `<div class="tile na" ${e ? '' : `data-it="${esc(it.id)}"`}><span class="r1"><span class="tn">${esc(it.name)}</span>${ic(icon)}</span><span class="ts">${!e ? 'לא מחובר' : 'אין קשר למתג'}</span></div>`;
   const dim = !!st.dimmable, lvl = st.on && st.level > 0 && st.level <= 100 ? st.level : 0;
-  const txt = st.on ? (dim && lvl ? `${lvl}%` : it.kind === 'light' ? 'דולק' : st.minutesLeft ? `פועל · ${st.minutesLeft} דק׳` : 'פועל') : 'כבוי';
+  const gas = it.kind === 'button' && it.name.includes('קמין');   // this key only opens the gas valve; lighting is done with the fireplace's own remote
+  const txt = gas ? (st.on ? 'ברז הגז פתוח' : 'ברז הגז סגור') : st.on ? (dim && lvl ? `${lvl}%` : it.kind === 'light' ? 'דולק' : st.minutesLeft ? `פועל · ${st.minutesLeft} דק׳` : 'פועל') : 'כבוי';
   return `<button type="button" class="tile ${st.on ? 'on' : ''} ${dim ? 'dim' : ''}${pend}" data-it="${esc(it.id)}">${dim ? `<span class="fill" style="width:${st.on ? lvl || 100 : 0}%"></span>` : ''}<span class="r1"><span class="tn">${esc(it.name)}</span>${ic(icon)}</span><span class="ts">${txt}${dim ? ' · גרירה לעמעום' : ''}</span></button>`;
 }
 function blindRow(it) {
@@ -301,7 +302,8 @@ async function toggleItem(id) {
   const e = S.entities.get(id);
   if (!e) return toast('התאורה והתריסים לא מחוברים כרגע');
   const was = !!e.state?.on;
-  if (await command(id, was ? 'off' : 'on')) toast(`${e.name}: ${was ? 'כובה' : 'הודלק'}`, true, () => command(id, was ? 'on' : 'off'));
+  const gas = e.kind === 'button' && e.name.includes('קמין');
+  if (await command(id, was ? 'off' : 'on')) toast(`${e.name}: ${gas ? (was ? 'ברז הגז נסגר' : 'ברז הגז נפתח') : was ? 'כובה' : 'הודלק'}`, true, () => command(id, was ? 'on' : 'off'));
 }
 async function turnOff(list, done) {
   let n = 0;
