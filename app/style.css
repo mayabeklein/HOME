@@ -153,6 +153,7 @@ a { color:var(--brass-hi); }
   font-family:var(--serif); font-size:13.5px; cursor:pointer; }
 .asbar button:hover, .ghost:hover { border-color:var(--hair); }
 .ghost.danger { color:#E7A9B1; border-color:rgba(122,42,58,.6); }
+.setup button.ghost.danger { color:#6B1524; }  /* brass-filled in the admin screen: pink on brass was unreadable */
 .pairing { padding:30px 14px; display:grid; place-items:center; }
 .pairing input { font-family:var(--latin); font-size:28px; letter-spacing:.3em; text-align:center; }
 [hidden] { display:none !important; }
@@ -399,3 +400,25 @@ main h2 small { font-family:var(--sans); font-size:12.5px; color:var(--mute); fo
 @media (prefers-reduced-motion:reduce) { .sheet, .veil, .tile, .space, .moment { transition:none; } }
 button.sw { background:rgba(255,255,255,.04) !important; }
 button.sw.on { background:rgba(244,201,138,.2) !important; }
+
+/* family activity (parents): status chips, hour bars, recent rows */
+.person { position:relative; }
+.person u.live { position:absolute; top:4px; inset-inline-end:12px; width:11px; height:11px; border-radius:50%; background:var(--ok); box-shadow:0 0 0 3px var(--espresso), 0 0 10px var(--ok); }
+.achips { display:flex; flex-wrap:wrap; gap:7px; margin-top:8px; }
+.achip { font-size:12.5px; padding:5px 11px; border-radius:999px; border:1px solid var(--line); color:var(--stone); }
+.achip.ok { color:var(--ok); border-color:var(--hair); }
+.achip.warn { color:var(--warn); border-color:var(--warn); }
+.meta.tight { margin-top:10px; }
+.hours { display:flex; align-items:flex-end; gap:2px; height:46px; margin-top:12px; padding-bottom:1px; border-bottom:1px solid var(--line); direction:ltr; }
+.hours i { flex:1; min-height:1px; background:var(--brass, var(--warn)); opacity:.75; border-radius:1px 1px 0 0; }
+.hax { display:flex; justify-content:space-between; font-family:var(--latin); font-size:10.5px; color:var(--mute); direction:ltr; margin-top:3px; }
+.alist { margin-top:12px; border:1px solid var(--line); border-radius:5px; }
+.arow { display:flex; gap:12px; padding:8px 12px; font-size:13.5px; border-bottom:1px solid var(--line); align-items:baseline; }
+.arow:last-child { border-bottom:0; }
+.arow time { flex:none; color:var(--mute); font-size:12px; }
+.arow.blocked span { color:var(--warn); }
+.arow.open span { color:var(--stone); }
+.alist + .ghost { margin-top:8px; }
+.code bdi.rkey { font-size:15px; letter-spacing:.04em; word-break:break-all; user-select:all; }
+.none.told { font-size:12.5px; color:var(--mute); }
+#fam-activity select { width:100%; }

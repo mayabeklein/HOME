@@ -274,7 +274,8 @@ function renderSheet() {
     el.innerHTML = head(p ? esc(p.name) : 'מחשב הבית', ME.admin ? 'ניהול הבית' : '')
       + (ME.admin
         ? `<button type="button" class="srow go" data-go="admin">${ic('admin')}<div class="rn"><b>מרכז הניהול</b><span>בני הבית, המשתמשים, המערכת, אוטומציות ויומן</span></div></button>`
-        : '<p class="none">כוכב בראש כל מרחב מוסיף אותו ל"מרחבים שלי" במסך הבית.</p>');
+        : '<p class="none">כוכב בראש כל מרחב מוסיף אותו ל"מרחבים שלי" במסך הבית.</p>'
+          + (ME.told ? `<p class="none told">מה ההורים רואים: מתי האפליקציה פתוחה ומה הופעל ממנה${ME.told.presence ? ', והאם הנייד מחובר לרשת של הבית' : ''}${ME.told.reports ? ', וגם סוללה ומיקום שהנייד הזה שולח' : ''}. שום דבר אחר בנייד לא נראה.</p>` : ''));
   }
   el.scrollTop = top;
 }
@@ -566,12 +567,13 @@ async function loadFamily() {
 }
 function renderFamily() {
   if (!FAM) return;
-  $('fam-people').innerHTML = FAM.people.map(p => `<button class="person${p.id === sel ? ' on' : ''}" data-p="${esc(p.id)}"><i style="background:${esc(p.color)}">${esc(p.initial)}</i>${esc(p.name)}<small>${p.role === 'admin' ? 'הורה' : age(p.birth) ?? ''}</small></button>`).join('')
+  $('fam-people').innerHTML = FAM.people.map(p => `<button class="person${p.id === sel ? ' on' : ''}" data-p="${esc(p.id)}"><i style="background:${esc(p.color)}">${esc(p.initial)}</i>${FAM.watch?.[p.id]?.online ? '<u class="live" title="מחובר עכשיו"></u>' : ''}${esc(p.name)}<small>${[p.role === 'admin' ? 'הורה' : age(p.birth) ?? '', FAM.watch?.[p.id]?.home === true ? 'בבית' : FAM.watch?.[p.id]?.home === false ? 'בחוץ' : ''].filter(x => x !== '').join(' · ')}</small></button>`).join('')
     + `<button class="person add${sel === 'new' ? ' on' : ''}" data-p="new"><i>+</i>הוספה</button>`;
   const p = FAM.people.find(x => x.id === sel);
   if (formFor !== sel) { formFor = sel; pairInfo = null; renderProfile(p); }
   renderPhones(p);
   renderPerms(p);
+  loadActivity(p);
 }
 function renderProfile(p) {
   const v = p || { name: '', birth: '', role: 'child', initial: '', color: FAM.colors[FAM.people.length % FAM.colors.length] };
@@ -588,6 +590,7 @@ function renderProfile(p) {
       <button type="submit">שמירה</button>
     </form>
     <div id="fam-phones"></div>
+    <div id="fam-activity"></div>
     ${p ? `<div class="rowbtns">${p.role !== 'admin' ? '<button type="button" class="ghost" id="fview">תצוגת הבית של ' + esc(p.name) + '</button>' : ''}<button type="button" class="ghost danger" id="fdel">הסרה מהמשפחה</button></div>` : ''}
   </div>`;
 }
@@ -603,6 +606,62 @@ function renderPhones(p) {
     : ME.lan ? '<button type="button" class="ghost" id="fpair">צירוף נייד</button>'
     : '<div class="meta small">צירוף ניידים ייפתח כשנפתח את האפליקציה לרשת הבית (השלב הבא).</div>';
   el.innerHTML = `<div class="lab">ניידים</div>${list}${pair}${ME.local ? phoneGuide(p) : ''}`;
+}
+// ---------- family: what each phone does with the app (parents only) ----------
+// Rows come from the hub's own records: app opened, commands, refused commands, and - when the phone is
+// set up to send them - battery and place reports. See docs/family-activity.md.
+let ACT = null, reportKey = null, actOpen = false;
+const ACT_KIND = { open: 'פתיחת האפליקציה', command: '', blocked: 'נחסם · ' };
+async function loadActivity(p) {
+  const el = $('fam-activity');
+  if (!el) return;
+  if (!p) { el.innerHTML = ''; ACT = null; return; }
+  if (el.contains(document.activeElement) && ACT?.person === p.id) return;      // never redraw under the parent's fingers
+  try {
+    const [d, hosts] = await Promise.all([fetch('/api/family/activity?person=' + encodeURIComponent(p.id)).then(r => r.json()), fetch('/api/hosts').then(r => r.json()).catch(() => [])]);
+    if (!d.ok || sel !== p.id) return;
+    ACT = { person: p.id, d, hosts: Array.isArray(hosts) ? hosts : [] };
+  } catch { return; }
+  renderActivity(p);
+}
+function renderActivity(p) {
+  const el = $('fam-activity');
+  if (!el || !ACT || ACT.person !== p.id) return;
+  const d = ACT.d, r = d.last;
+  const chips = [
+    d.online ? '<span class="achip ok">מחובר עכשיו</span>' : `<span class="achip">${p.devices.length ? 'לא מחובר כרגע' : 'אין נייד מצורף'}</span>`,
+    d.presence.set ? `<span class="achip ${d.presence.home ? 'ok' : ''}">${d.presence.home ? 'בבית' : 'לא בבית'}${d.presence.seen ? ' · נראה ' + ago(d.presence.seen) : ''}</span>` : '',
+    r?.battery != null ? `<span class="achip ${r.battery <= 20 ? 'warn' : ''}">סוללה <bdi dir="ltr">${r.battery}%</bdi>${r.charging ? ' · בטעינה' : ''}</span>` : '',
+  ].join('');
+  const place = r?.lat != null ? `<div class="prow watch"><span>מיקום אחרון${r.note ? ' · ' + esc(r.note) : ''}<small>${time(r.ts)} · <bdi dir="ltr">${r.lat.toFixed(5)}, ${r.lon.toFixed(5)}</bdi>${r.acc ? ' · דיוק ' + Math.round(r.acc) + ' מ׳' : ''}</small></span><a class="ghost" target="_blank" rel="noopener noreferrer" href="https://www.openstreetmap.org/?mlat=${r.lat}&mlon=${r.lon}#map=16/${r.lat}/${r.lon}">מפה</a></div>` : '';
+  const max = Math.max(1, ...d.hours);
+  const hours = d.hours.some(Boolean) ? `<div class="hours" role="img" aria-label="שימוש לפי שעה בשבוע האחרון">${d.hours.map((n, h) => `<i style="height:${Math.round(n / max * 100)}%" title="${h}:00 · ${n}"></i>`).join('')}</div><div class="hax"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>` : '';
+  const top = d.top.length ? `<div class="meta small tight">הכי בשימוש השבוע: ${d.top.map(t => `${esc(t.name)} (${t.n})`).join(' · ')}</div>` : '';
+  const rows = (actOpen ? d.recent : d.recent.slice(0, 6)).map(x => `<div class="arow ${x.kind}"><time>${time(x.ts)}</time><span>${ACT_KIND[x.kind] ?? ''}${esc(x.detail || '')}</span></div>`).join('');
+  const recent = d.recent.length ? `<div class="alist">${rows}</div>${d.recent.length > 6 ? `<button type="button" class="ghost" id="amore">${actOpen ? 'פחות' : 'עוד פעילות'}</button>` : ''}` : '<div class="meta">עוד לא נרשמה פעילות מהנייד.</div>';
+  const quiet = p.role === 'admin' ? '' : `<div class="lab">שעות שקט<div class="two"><label>מ-<input id="aqf" type="time" value="${esc(d.quiet?.from || '')}"></label><label>עד<input id="aqt" type="time" value="${esc(d.quiet?.to || '')}"></label></div>
+      <div class="rowbtns flat"><button type="button" class="ghost" id="aqsave">שמירה</button>${d.quiet ? '<button type="button" class="ghost" id="aqclear">ביטול שעות השקט</button>' : ''}</div>
+      <div class="meta small tight">שימוש של ${esc(p.name)} באפליקציה בשעות האלה יופיע אצלכם כהתראה בפעמון. הוא לא חוסם שום דבר.</div></div>`;
+  const opt = h => `<option value="${esc(h.mac)}"${h.mac === d.mac ? ' selected' : ''}>${esc(h.label || h.ip)} · ${esc(h.mac.slice(-8))} · נראה ${ago(h.last_seen)}</option>`;
+  const known = ACT.hosts.some(h => h.mac === d.mac);
+  const presence = `<div class="lab">בבית או לא בבית<select id="amac"><option value="">לא מוגדר</option>${d.mac && !known ? `<option value="${esc(d.mac)}" selected>${esc(d.mac)}</option>` : ''}${ACT.hosts.map(opt).join('')}</select>
+      <div class="meta small tight">בוחרים מהרשימה את הנייד של ${esc(p.name)} כפי שהוא נראה ברשת הבית. הדרך הקלה לזהות: לכבות ולהדליק Wi-Fi בנייד ולראות איזו שורה מתעדכנת ל"נראה עכשיו" אחרי כמה דקות.</div></div>`;
+  const keyBox = reportKey && reportKey.person === p.id ? `<div class="phoneqr"><div class="code"><bdi dir="ltr" class="rkey">${esc(reportKey.key)}</bdi><small>מפתח הדיווח של ${esc(p.name)}. מוצג פעם אחת בלבד.</small></div>
+      <ol>
+        <li>באייפון של ${esc(p.name)} פותחים את "קיצורי דרך", עוברים ל"אוטומציה" ויוצרים אוטומציה חדשה.</li>
+        <li>בוחרים מתי היא תרוץ: שעה ביום, הגעה למקום, עזיבה של מקום, רמת סוללה או חיבור למטען. מסמנים שתרוץ מיד, בלי לשאול.</li>
+        <li>מוסיפים את הפעולות "קבלת רמת הסוללה" ו"קבלת המיקום הנוכחי".</li>
+        <li>מוסיפים את הפעולה "קבלת התוכן של כתובת URL": הכתובת <bdi dir="ltr">${esc((reportKey.hub || 'http://10.77.0.1:8787') + '/api/report')}</bdi>, שיטה <bdi dir="ltr">POST</bdi>, גוף הבקשה <bdi dir="ltr">JSON</bdi>.</li>
+        <li>בגוף הבקשה מוסיפים שדות: <bdi dir="ltr">key</bdi> (טקסט: המפתח שלמעלה), <bdi dir="ltr">battery</bdi> (רמת הסוללה), <bdi dir="ltr">lat</bdi> ו-<bdi dir="ltr">lon</bdi> (קו הרוחב וקו האורך של המיקום), ואם רוצים <bdi dir="ltr">note</bdi> (טקסט חופשי, למשל "הגיעה לבית הספר").</li>
+      </ol>
+      <div class="meta small">האוטומציה גלויה בנייד, ובעל הנייד יכול לכבות אותה. אפשר ליצור כמה אוטומציות עם אותו מפתח.</div>
+      <button type="button" class="ghost" id="akeyclose">סגירה</button></div>` : '';
+  const reports = `<div class="lab">סוללה ומיקום מהנייד${d.hasKey
+      ? `<div class="meta tight">${r?.ts ? 'דיווח אחרון ' + ago(r.ts) : 'מוגדר, עוד לא התקבל דיווח'}.</div><div class="rowbtns flat">${ME.local ? '<button type="button" class="ghost" id="akey">מפתח חדש</button>' : ''}<button type="button" class="ghost danger" id="akeydrop">הפסקת הדיווח ומחיקת המיקום</button></div>`
+      : ME.local ? '<div class="rowbtns flat"><button type="button" class="ghost" id="akey">הגדרת דיווח מהנייד</button></div>' : '<div class="meta small tight">מגדירים ממחשב הבית.</div>'}${keyBox}</div>`;
+  el.innerHTML = `<div class="lab">פעילות באפליקציה</div><div class="achips">${chips}</div>${place}
+    <div class="meta tight">בשבוע האחרון: ${d.week.commands} פעולות · ${d.week.opens} פתיחות${d.week.blocked ? ` · <b class="bad-text">${d.week.blocked} ניסיונות שנחסמו</b>` : ''}</div>
+    ${hours}${top}${recent}${quiet}${presence}${reports}`;
 }
 // Joining an iPhone to the house tunnel (for use away from home). Shown only on the hub PC.
 let phoneQr = null;
@@ -656,8 +715,19 @@ $('fam-profile').addEventListener('click', async e => {
     return;
   }
   if (e.target.id === 'fphoneclose' && p) { phoneQr = null; renderPhones(p); return; }
+  if (e.target.id === 'amore' && p) { actOpen = !actOpen; renderActivity(p); return; }
+  if (e.target.id === 'aqsave' && p) { const r = await post('watch', { person: p.id, quietFrom: $('aqf').value, quietTo: $('aqt').value }); if (r.ok) { toast('נשמר', true); document.activeElement?.blur(); loadActivity(p); } return; }
+  if (e.target.id === 'aqclear' && p) { const r = await post('watch', { person: p.id, quietFrom: '', quietTo: '' }); if (r.ok) { document.activeElement?.blur(); loadActivity(p); } return; }
+  if (e.target.id === 'akey' && p) { if (ACT?.d.hasKey && !confirm('מפתח חדש מבטל את הקודם. האוטומציות בנייד יפסיקו לדווח עד שיעודכנו. להמשיך?')) return; const r = await post('reportkey', { person: p.id }); if (r.ok) { reportKey = { person: p.id, key: r.key, hub: r.hub }; document.activeElement?.blur(); loadActivity(p); } return; }
+  if (e.target.id === 'akeyclose' && p) { reportKey = null; renderActivity(p); return; }
+  if (e.target.id === 'akeydrop' && p && confirm(`להפסיק את הדיווח מהנייד של ${p.name} ולמחוק את המיקום האחרון?`)) { const r = await post('reportkey-drop', { person: p.id }); if (r.ok) { reportKey = null; document.activeElement?.blur(); loadActivity(p); } return; }
   const u = e.target.closest('[data-unpair]');
   if (u && p && confirm('לנתק את הנייד הזה?')) await post('unpair', { person: p.id, device: u.dataset.unpair });
+});
+$('fam-profile').addEventListener('change', async e => {
+  if (e.target.id !== 'amac') return;
+  const r = await post('watch', { person: sel, mac: e.target.value });
+  if (r.ok) { toast('נשמר', true); e.target.blur(); loadFamily(); }
 });
 $('fam-profile').addEventListener('submit', async e => {
   e.preventDefault();
