@@ -191,6 +191,8 @@ function renderHome() {
   $('chips').innerHTML = Object.entries(GROUPS).filter(([k]) => k !== 'heat' && k !== 'boil' || hasKind(it => k === 'boil' ? it.kind === 'boiler' : it.kind === 'switch' || it.kind === 'fan'))
     .filter(() => LAY.spaces.length).map(([k, g]) => chip(k, g.icon, c[k], g.label)).join('') + (ME.media ? chip('media', 'media', media, 'מדיה') : '');
   const ok = vitreaOk();
+  const boilers = [...new Map(LAY.spaces.flatMap(s => s.items.filter(it => it.kind === 'boiler')).map(it => [it.id, it])).values()];
+  $('boilers').innerHTML = boilers.map(boilerCard).join('');
   $('moments-h').hidden = $('moments').hidden = !LAY.moments.length;
   $('moments').innerHTML = LAY.moments.map((m, i) => `<button type="button" class="moment ${ok ? '' : 'na'} ${S.pending.has('moment' + i) ? 'ran' : ''}" data-moment="${i}">${ic(m.icon)}<span>${esc(m.name)}</span></button>`).join('');
   const fav = favNames(), mine = LAY.spaces.filter(s => fav.includes(s.name));
@@ -216,12 +218,26 @@ function bellList() {
 }
 
 // ---------- tiles ----------
+// Hot water: one card per boiler on the home screen. Switching on always carries a time, so it switches itself off.
+const BOIL_MIN = [[30, 'חצי שעה'], [60, 'שעה'], [90, 'שעה וחצי']];
+function boilerCard(it) {
+  const e = live(it), st = e?.state || {}, dead = !e || e.online === false, on = !dead && !!st.on, m = st.minutesLeft || 0;
+  const txt = !e ? 'לא מחובר' : dead ? 'אין קשר למתג' : on ? (m ? `פועל · נכבה בעוד ${m >= 60 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')} שעות` : `${m} דק׳`}` : 'פועל') : 'כבוי';
+  const btns = dead ? '' : on ? `<button type="button" class="pbtn solid" data-boil="${esc(it.id)}|0">כיבוי</button>`
+    : BOIL_MIN.map(([n, l]) => `<button type="button" class="pbtn" data-boil="${esc(it.id)}|${n}" aria-label="הפעלת ${esc(it.name)} ל${l}">${l}</button>`).join('');
+  return `<div class="boil ${on ? 'on' : ''} ${dead ? 'na' : ''} ${S.pending.has(it.id) ? 'pend' : ''}"><div class="bh">${ic('boiler')}<div><b>${esc(it.name)}</b><span>${txt}</span></div></div><div class="bb">${btns}</div></div>`;
+}
+async function boil(id, min) {
+  const e = S.entities.get(id);
+  if (!e) return toast('התאורה והתריסים לא מחוברים כרגע');
+  if (await (min ? command(id, 'on', min) : command(id, 'off'))) toast(min ? `${e.name}: פועל ל-${min} דקות` : `${e.name}: כובה`, true);
+}
 function itemTile(it) {
   const e = live(it), st = e?.state || {}, pend = S.pending.has(it.id) ? ' pend' : '';
-  const icon = it.kind === 'light' ? 'light' : it.kind;
-  if (!e || it.kind === 'button' || e.online === false) return `<div class="tile na" ${e ? '' : `data-it="${esc(it.id)}"`}><span class="r1"><span class="tn">${esc(it.name)}</span>${ic(icon)}</span><span class="ts">${!e ? 'לא מחובר' : it.kind === 'button' ? 'מהמפסק בקיר' : 'אין קשר למתג'}</span></div>`;
+  const icon = it.kind === 'light' ? 'light' : it.kind === 'button' && it.name.includes('מזגן') ? 'ac' : it.kind;
+  if (!e || e.online === false) return `<div class="tile na" ${e ? '' : `data-it="${esc(it.id)}"`}><span class="r1"><span class="tn">${esc(it.name)}</span>${ic(icon)}</span><span class="ts">${!e ? 'לא מחובר' : 'אין קשר למתג'}</span></div>`;
   const dim = !!st.dimmable, lvl = st.on && st.level > 0 && st.level <= 100 ? st.level : 0;
-  const txt = st.on ? (dim && lvl ? `${lvl}%` : it.kind === 'light' ? 'דולק' : 'פועל') : 'כבוי';
+  const txt = st.on ? (dim && lvl ? `${lvl}%` : it.kind === 'light' ? 'דולק' : st.minutesLeft ? `פועל · ${st.minutesLeft} דק׳` : 'פועל') : 'כבוי';
   return `<button type="button" class="tile ${st.on ? 'on' : ''} ${dim ? 'dim' : ''}${pend}" data-it="${esc(it.id)}">${dim ? `<span class="fill" style="width:${st.on ? lvl || 100 : 0}%"></span>` : ''}<span class="r1"><span class="tn">${esc(it.name)}</span>${ic(icon)}</span><span class="ts">${txt}${dim ? ' · גרירה לעמעום' : ''}</span></button>`;
 }
 function blindRow(it) {
@@ -258,7 +274,7 @@ function renderSheet() {
     const hits = [
       ...LAY.moments.map((m, i) => ({ t: m.name, d: 'רגע', i: m.icon, a: `data-moment="${i}"`, e: 'הפעלה', top: 1 })),
       ...LAY.spaces.map(s => ({ t: s.name, d: s.floor, i: 'spaces', a: `data-space="${esc(s.name)}"`, e: 'פתיחה' })),
-      ...LAY.spaces.flatMap(s => s.items.filter(it => it.kind !== 'button').map(it => it.kind === 'blind'
+      ...LAY.spaces.flatMap(s => s.items.map(it => it.kind === 'blind'
         ? { t: it.name, d: s.name, i: 'blind', on: isOpen(it), a: `data-bl="${esc(it.id)}|${isOpen(it) ? 'close' : 'open'}"`, e: isOpen(it) ? 'סגירה' : 'פתיחה' }
         : { t: it.name, d: s.name, i: it.kind, on: isOn(it), a: `data-it="${esc(it.id)}"`, e: isOn(it) ? 'כיבוי' : 'הדלקה' })),
       ...(ME.media ? [...S.entities.values()].filter(e => e.group === 'media').map(e => ({ t: e.name, d: 'מדיה', i: 'media', on: e.state?.power === 'on', a: 'data-go="media"', e: 'פתיחה' })) : []),
@@ -319,6 +335,7 @@ document.addEventListener('click', e => {
   if (b = t('[data-chipoff]')) return turnOff(inGroup(b.dataset.chipoff).map(r => r.it), 'בוצע בכל הבית');
   if (b = t('[data-moment]')) { if (SHEET?.type === 'ask') closeSheet(); return runMoment(+b.dataset.moment); }
   if (b = t('[data-bl]')) { const [id, act] = b.dataset.bl.split('|'); return S.entities.get(id) ? command(id, act) : toast('התאורה והתריסים לא מחוברים כרגע'); }
+  if (b = t('[data-boil]')) { const [id, min] = b.dataset.boil.split('|'); return boil(id, +min); }
   if (b = t('[data-it]')) return toggleItem(b.dataset.it);
   if (b = t('[data-chip]')) return b.dataset.chip === 'media' ? showTab('media') : openSheet('chip', b.dataset.chip);
   if (b = t('[data-space]')) return openSheet('space', b.dataset.space);

@@ -15,7 +15,7 @@ const SESSION_GAP_MS = 30000; // and needs about 30 s between sessions
 
 export type AdminKey = { node: number; akey: number; used: boolean; category: number; room: number; name: string };
 export type AdminRoom = { id: number; name: string };
-export type AdminStatus = { node: number; akey: number; status: number; ratio: number; quality: number };
+export type AdminStatus = { node: number; akey: number; status: number; ratio: number; timer: number; quality: number };
 type Frame = { op: number; id: number; data: Buffer };
 
 export type ReaderEvents = {
@@ -91,7 +91,7 @@ class VtuClient {
 
 const isAck = (f: Frame | null) => !!f && f.op === OP.ACK && f.data[0] === 0;
 const parseStatus = (d: Buffer): AdminStatus | null =>
-  d.length >= 7 ? { node: d[0], akey: d[1], status: d[2], ratio: d[3], quality: d[6] } : null;
+  d.length >= 7 ? { node: d[0], akey: d[1], status: d[2], ratio: d[3], timer: (d[4] << 8) | d[5], quality: d[6] } : null;
 
 // Keeps one admin session open, reads the layout once, then reads every used key in rounds.
 // A rejected login is never retried on its own: a locked admin user would cost us the backup / restore path.
@@ -110,10 +110,10 @@ export class VtuReader {
   stop(): void { this.stopped = true; this.client?.sock.destroy(); }
 
   // Switches one key on or off (status letter 'O' / 'F'), then reads it back. Only from the adapter's command().
-  async setKey(node: number, akey: number, on: boolean, ratio = 0): Promise<{ ok: boolean; error?: string }> {
+  async setKey(node: number, akey: number, on: boolean, ratio = 0, timer = 0): Promise<{ ok: boolean; error?: string }> {
     const c = this.client;
     if (!c || c.closed || !this.keys.some(k => k.used && k.node === node && k.akey === akey)) return { ok: false, error: 'הבקר לא מחובר כרגע' };
-    const r = await c.request(OP.SET_KEY, [node & 0xff, akey & 0xff, on ? 0x4f : 0x46, ratio & 0xff, 0, 0], 4000, true);
+    const r = await c.request(OP.SET_KEY, [node & 0xff, akey & 0xff, on ? 0x4f : 0x46, ratio & 0xff, (timer >> 8) & 0xff, timer & 0xff], 4000, true);
     if (!r) return { ok: false, error: 'הבקר לא ענה' };
     if (!isAck(r)) return { ok: false, error: `הבקר דחה את הפקודה (קוד ${r.data[0]})` };
     setTimeout(() => void c.request(OP.KEY_STATUS, [node, akey], 3000).then(s => { const p = s?.op === OP.KEY_STATUS ? parseStatus(s.data) : null; if (p) this.ev.onStatus(p); }).catch(() => {}), 500);
