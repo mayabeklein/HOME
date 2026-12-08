@@ -221,8 +221,8 @@ function bellList() {
 // Hot water: one card per boiler on the home screen. Switching on always carries a time, so it switches itself off.
 const BOIL_MIN = [[30, 'חצי שעה'], [60, 'שעה'], [90, 'שעה וחצי']];
 function boilerCard(it) {
-  const e = live(it), st = e?.state || {}, dead = !e || e.online === false, on = !dead && !!st.on, m = st.minutesLeft || 0;
-  const txt = !e ? 'לא מחובר' : dead ? 'אין קשר למתג' : on ? (m ? `פועל · נכבה בעוד ${m >= 60 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')} שעות` : `${m} דק׳`}` : 'פועל') : 'כבוי';
+  const e = live(it), st = e?.state || {}, dead = !e || e.online === false || !vitreaOk(), on = !dead && !!st.on, m = st.minutesLeft || 0;
+  const txt = !e || !vitreaOk() ? 'לא מחובר כרגע' : dead ? 'אין קשר למתג' : on ? (m ? `פועל · נכבה בעוד ${m >= 60 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')} שעות` : `${m} דק׳`}` : 'פועל') : 'כבוי';
   const btns = dead ? '' : on ? `<button type="button" class="pbtn solid" data-boil="${esc(it.id)}|0">כיבוי</button>`
     : BOIL_MIN.map(([n, l]) => `<button type="button" class="pbtn" data-boil="${esc(it.id)}|${n}" aria-label="הפעלת ${esc(it.name)} ל${l}">${l}</button>`).join('');
   return `<div class="boil ${on ? 'on' : ''} ${dead ? 'na' : ''} ${S.pending.has(it.id) ? 'pend' : ''}"><div class="bh">${ic('boiler')}<div><b>${esc(it.name)}</b><span>${txt}</span></div></div><div class="bb">${btns}</div></div>`;
