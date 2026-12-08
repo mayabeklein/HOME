@@ -45,22 +45,32 @@ const PI = {
   net: '<path d="M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0M12 19.5h.01"/>',
   log: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
   setup: '<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-3.5 3-6 7-6s7 2.5 7 6M16 4.5a3.5 3.5 0 0 1 0 7M18 14c2.5.6 4 2.5 4 6"/>',
+  admin: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5l1.5 2.6 3-.4-1 2.9 2.4 1.9-2.8 1.1.3 3-2.7-1.4-2.7 1.4.3-3-2.8-1.1 2.4-1.9-1-2.9 3 .4z"/>',
+  users: '<circle cx="9" cy="8" r="3.2"/><path d="M2.5 20c0-3.3 3-5.7 6.5-5.7s6.5 2.4 6.5 5.7M16.5 5a3.2 3.2 0 0 1 0 6.4M18.5 14.3c2.3.6 3.9 2.3 3.9 5.7"/>',
+  system: '<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v2M15 2v2M9 20v2M15 20v2M2 9h2M2 15h2M20 9h2M20 15h2"/>',
+  shield: '<path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/>',
+  save: '<path d="M5 3h11l3 3v15H5zM8 3v5h7V3M8 14h8v7H8z"/>',
 };
 const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${PI[n] || PI.light}</svg>`;
-const TITLES = { spaces: ['מרחבים', 'כל מה שיש בחדר במקום אחד: אור, תריסים, אקלים'], media: ['מדיה', ''], auto: ['היום בבית', 'מה הבית עושה לבד, לפי השעון והשמש'], net: ['רשת וציוד', ''], log: ['יומן הבית', 'מי הפעיל מה ומתי'], setup: ['משפחה והרשאות', ''] };
-$('tabs').innerHTML = [['home', 'הבית'], ['spaces', 'מרחבים'], null, ['media', 'מדיה'], ['auto', 'היום']]
+const TITLES = { spaces: ['מרחבים', 'כל מה שיש בחדר במקום אחד: אור, תריסים, אקלים'], media: ['מדיה', ''], admin: ['ניהול', 'בני הבית, המשתמשים והמערכת — במקום אחד'], auto: ['אוטומציות ושבת', 'מה הבית עושה לבד, לפי השעון והשמש'], net: ['מערכת ומכשירים', ''], log: ['יומן הבית', 'מי הפעיל מה ומתי'], setup: ['בני הבית והרשאות', ''] };
+$('tabs').innerHTML = [['home', 'הבית'], ['spaces', 'מרחבים'], null, ['media', 'מדיה'], ['admin', 'ניהול']]
   .map(n => n ? `<button type="button" data-tab="${n[0]}">${ic(n[0])}<span>${n[1]}</span></button>` : `<button type="button" class="askbtn" id="ask" aria-label="פקודה מהירה">${ic('search')}</button>`).join('');
+const ADMIN_SUB = ['admin', 'setup', 'net', 'log', 'auto'];
 function showTab(t) {
   tab = t;
-  document.querySelectorAll('#tabs button[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  // the "ניהול" rail item stays lit while inside any of its sub-screens
+  document.querySelectorAll('#tabs button[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t || (b.dataset.tab === 'admin' && ADMIN_SUB.includes(t))));
   window.scrollTo(0, 0);
   document.querySelectorAll('.tab').forEach(s => s.classList.toggle('on', s.id === `tab-${t}`));
   const ti = TITLES[t];
   $('crumb').hidden = !ti;
-  if (ti) $('crumb').innerHTML = `<h1>${ti[0]}</h1>${ti[1] ? `<p>${ti[1]}</p>` : ''}`;
+  // management sub-screens get a "back to the console" link so the admin area feels like one place
+  const back = (t !== 'admin' && ADMIN_SUB.includes(t)) ? `<button type="button" class="crumb-back" data-go="admin">${ic('up')}<span>חזרה לניהול</span></button>` : '';
+  if (ti) $('crumb').innerHTML = `${back}<h1>${ti[0]}</h1>${ti[1] ? `<p>${ti[1]}</p>` : ''}`;
   if (t === 'net') { loadHosts(); loadAssets(); }
   if (t === 'setup') loadFamily();
   if (t === 'auto') loadAuto();
+  if (t === 'admin') { if (!FAM) loadFamily(); renderAdmin(); }
   if (location.hash !== `#${t}`) history.replaceState(null, '', `#${t}`);
   render();
 }
@@ -262,8 +272,8 @@ function renderSheet() {
   } else if (SHEET.type === 'me') {
     const p = ME.person;
     el.innerHTML = head(p ? esc(p.name) : 'מחשב הבית', ME.admin ? 'ניהול הבית' : '')
-      + (ME.admin ? [['setup', 'משפחה והרשאות', 'כרטיסים, ניידים, מה כל ילד רואה'], ['net', 'רשת וציוד', 'מכשירים, רישום הציוד, גישה מרחוק'], ['log', 'יומן הבית', 'מי הפעיל מה ומתי'], ['auto', 'שעון שבת ותזמונים', 'תוכנית השבת, זמנים, כיבוי אוטומטי']]
-        .map(r => `<button type="button" class="srow go" data-go="${r[0]}">${ic(r[0])}<div class="rn"><b>${r[1]}</b><span>${r[2]}</span></div></button>`).join('')
+      + (ME.admin
+        ? `<button type="button" class="srow go" data-go="admin">${ic('admin')}<div class="rn"><b>מרכז הניהול</b><span>בני הבית, המשתמשים, המערכת, אוטומציות ויומן</span></div></button>`
         : '<p class="none">כוכב בראש כל מרחב מוסיף אותו ל"מרחבים שלי" במסך הבית.</p>');
   }
   el.scrollTop = top;
@@ -403,6 +413,36 @@ function renderLog() {
     : '<div class="empty">אין אירועים עדיין.</div>';
 }
 
+// ---------- admin console: one place for household, users and the system (parents only) ----------
+function renderAdmin() {
+  const hub = $('admin-hub');
+  if (!hub || !ME.admin) return;
+  const v = S.entities.get('vitrea'), vst = v?.state || {};
+  const net = S.entities.get('network'), nst = net?.state || {};
+  const al = alerts();
+  const people = FAM?.people?.length ?? null;
+  const kids = FAM?.people?.filter(p => p.role !== 'admin').length ?? null;
+  const vtxt = { connected: `מחובר · ${vst.rooms} חדרים · ${vst.keys} מפסקים`, 'no-credentials': 'ממתין למשתמש ייעודי', 'login-failed': 'כניסה נכשלה', reconnecting: 'מתחבר…', error: 'תקלה' }[vst.status] || (v ? 'לא מחובר' : '—');
+  const stat = (icon, label, value, cls = '') => `<div class="astat ${cls}">${ic(icon)}<div><b>${esc(value)}</b><span>${esc(label)}</span></div></div>`;
+  const strip = `<div class="astrip">
+    ${stat('light', 'תאורה ותריסים', vtxt, v && v.online === false ? 'bad' : '')}
+    ${stat('net', 'מכשירים ברשת', (nst.count ?? '—') + '', '')}
+    ${stat('bell', 'דורש תשומת לב', al.length ? al.length + ' התראות' : 'הכול תקין', al.length ? 'warn' : 'ok')}
+  </div>`;
+  const nav = (go, icon, title, sub) => `<button type="button" class="srow go" data-go="${go}">${ic(icon)}<div class="rn"><b>${esc(title)}</b><span>${esc(sub)}</span></div></button>`;
+  const cards = [
+    nav('setup', 'users', 'בני הבית, משתמשים והרשאות', people != null ? `${people} בני בית · ${kids} ילדים · כרטיסים, ניידים, מה כל אחד רואה` : 'כרטיסים, ניידים, הרשאות פר-אדם'),
+    nav('net', 'system', 'המערכת והמכשירים', 'בקר התאורה, מקלטים, ראוטרים ורישום הציוד'),
+    nav('auto', 'auto', 'אוטומציות ושבת', 'שעון שבת, תזמונים, כיבוי אוטומטי'),
+    nav('log', 'log', 'יומן הבית', 'מי הפעיל מה ומתי'),
+  ].join('');
+  const sot = `<div class="card setup"><div class="h">${ic('shield')}מקור-האמת והגיבויים</div>
+    <div class="meta">KLEIN הוא המקור הרשמי היחיד של הבית — כל המכשירים, ההרשאות וההגדרות יושבים כאן, ללא תלות ביצרן או במתקין.</div>
+    <div class="meta small">גיבוי מלא של הגדרות התאורה נשמר מקומית במחשב הבית; עותק "ידוע-טוב" נשמר בריפו.</div>
+  </div>`;
+  hub.innerHTML = strip + `<h2>ניהול הבית</h2>` + cards + `<h2>המערכת שלנו</h2>` + sot;
+}
+
 function renderSetup() {
   const v = S.entities.get('vitrea');
   const st = v?.state || {};
@@ -434,7 +474,7 @@ function render() {
     if (!ME.paired) return;
     $('sub').textContent = S.connected ? `מעודכן · ${new Date().toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })}` : 'אין חיבור לשרת הבית · מנסה שוב…';
     $('live').classList.toggle('off', !S.connected);
-    ({ home: renderHome, spaces: renderSpaces, media: renderMedia, net: renderNet, log: renderLog, setup: renderSetup, auto: () => {} }[tab] || renderHome)();
+    ({ home: renderHome, spaces: renderSpaces, media: renderMedia, net: renderNet, log: renderLog, setup: renderSetup, admin: renderAdmin, auto: () => {} }[tab] || renderHome)();
     renderChrome();
   });
 }
@@ -474,9 +514,12 @@ function applyRole() {
   const sb = ME.shabbat;
   $('shabbar').hidden = !(sb && sb.active);
   if (sb && sb.active) $('shabbar').innerHTML = `${sb.title === 'שבת' ? 'שבת שלום' : 'חג שמח · ' + esc(sb.title)} · ${sb.locked ? 'השליטה מהאפליקציה סגורה' : 'הבית במצב שבת'} עד <bdi dir="ltr">${new Date(sb.end).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })}</bdi>`;
-  const hide = { media: !ME.media, auto: !ME.admin, net: !ME.admin, log: !ME.admin, setup: !ME.admin };
+  // the nav rail carries only everyday tabs + the admin gate; the management screens
+  // (setup/net/log/auto) live inside the admin console and are reached from it.
+  const hide = { media: !ME.media, admin: !ME.admin };
+  const adminOnly = ['admin', 'setup', 'net', 'log', 'auto'];
   document.querySelectorAll('#tabs button[data-tab]').forEach(b => { b.hidden = !!hide[b.dataset.tab]; });
-  if (hide[tab]) showTab('home');
+  if (hide[tab] || (!ME.admin && adminOnly.includes(tab))) showTab('home');
   $('asbar').hidden = !AS;
   if (AS) $('asbar').innerHTML = `תצוגת הבית של ${esc(ME.person?.name || '')} <button id="asback">חזרה לתצוגת הורה</button>`;
   render();
@@ -883,7 +926,7 @@ $('auto').addEventListener('submit', async e => {
 async function start() {
   await loadMe();
   setInterval(loadMe, 60000);      // keeps the Shabbat notice and the person's rights up to date
-  showTab(['home', 'spaces', 'media', 'auto', 'net', 'log', 'setup'].includes(tab) ? tab : 'home');
+  showTab(['home', 'spaces', 'media', 'admin', 'auto', 'net', 'log', 'setup'].includes(tab) ? tab : 'home');
   if (ME.paired) connect();
 }
 start();
