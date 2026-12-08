@@ -74,6 +74,7 @@
       "ip": "10.0.0.136",
       "port": 11503,
       "adminPort": 11501,
+      "replaced": { "33": 37 },
       "group": "smart",
       "critical": true
     },

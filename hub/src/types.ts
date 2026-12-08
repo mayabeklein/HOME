@@ -6,6 +6,7 @@ export type DeviceConfig = {
   type: string;
   ip: string;
   port: number;
+  replaced?: Record<string, number>;   // Vitrea only: node in the map -> node number of the switch that replaced it on the wall
   adminPort?: number;   // Vitrea only: the admin channel, used read-only for live state
   group: 'net' | 'smart' | 'media' | 'other';
   critical?: boolean;
