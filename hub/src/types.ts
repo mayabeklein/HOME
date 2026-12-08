@@ -6,6 +6,7 @@ export type DeviceConfig = {
   type: string;
   ip: string;
   port: number;
+  adminPort?: number;   // Vitrea only: the admin channel, used read-only for live state
   group: 'net' | 'smart' | 'media' | 'other';
   critical?: boolean;
   room?: string;

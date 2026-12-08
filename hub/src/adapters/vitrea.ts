@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Adapter, DeviceConfig, HubContext } from '../types.ts';
 import { tcpCheck, errMsg } from '../core/net.ts';
+import { VtuReader, NO_LINK, type AdminKey, type AdminRoom, type AdminStatus } from './vitrea-admin.ts';
 
 // Vitrea VBox - mobile-app protocol on TCP 11503 ("VTP" framing), the same one the official phone app uses.
 // Frame: 56 54 50 3E|3C, opcode, len(=payload+2), msgId, payload..., checksum (sum of previous bytes & 0xFF).
@@ -142,6 +143,10 @@ export class VitreaAdapter implements Adapter {
   map: VitreaMap | null = null;
   gen = 0;   // bumped on every reset, so callbacks of an old connection never act
   lastLogin = 0;
+  // Admin channel (11501), read only: live state without the app user. See vitrea-admin.ts.
+  reader: VtuReader | null = null;
+  adminIndex = new Map<string, number>();   // "node:adminKey" -> key index used in entity ids
+  adminInfo = { status: '', error: '', silent: 0 };
 
   constructor(d: DeviceConfig) { this.d = d; }
 
@@ -151,9 +156,75 @@ export class VitreaAdapter implements Adapter {
 
   start(ctx: HubContext): void {
     this.ctx = ctx;
+    const file = join(ctx.dataDir, 'vitrea-map.json');
+    if (existsSync(file)) {
+      try { const m = JSON.parse(readFileSync(file, 'utf8')); if (m.version === 2) { this.map = m; this.publish(); } } catch { /* rebuilt on the next connection */ }
+    }
+    const passFile = join(ctx.dataDir, '..', 'config', 'vitrea-admin-pass.txt');
+    if (this.d.adminPort && existsSync(passFile)) {
+      // With the admin channel the hub no longer logs in to the app channel on its own
+      // (every rejected login there extends the lock). The setup page can still try a user.
+      this.reader = new VtuReader(this.d.ip, this.d.adminPort, passFile, join(ctx.dataDir, 'vitrea-admin.pause'), {
+        onLayout: (keys, rooms) => this.adminLayout(keys, rooms),
+        onStatus: s => this.adminStatus(s),
+        onState: s => { this.adminInfo.status = s.status; this.adminInfo.error = s.error ?? ''; this.adminDev(); },
+        log: (level, msg) => ctx.log(level, 'vitrea', msg),
+      });
+      this.reader.start();
+      return;
+    }
     const cred = ctx.secrets?.vitrea;
     if (cred?.user && cred?.password) void this.session(cred.user, cred.password, this.gen);
     else this.waitForCredentials();
+  }
+
+  // ---------- admin channel (read only) ----------
+  // Entity ids keep the numbering of the app channel: key index = position among the node's keys that are in use.
+  adminLayout(keys: AdminKey[], rooms: AdminRoom[]): void {
+    const ctx = this.ctx!;
+    const byNode = new Map<number, AdminKey[]>();
+    for (const k of keys) if (k.used) byNode.set(k.node, [...(byNode.get(k.node) ?? []), k]);
+    if (!this.map) {
+      // No map yet: build it from the controller itself (scenarios are not read on this channel).
+      this.map = {
+        version: 2, built: new Date().toISOString(), rooms, scenes: [],
+        nodes: [...byNode].map(([id, ks]) => ({ id, type: null, room: ks[0].room, raw: '', keys: ks.map((k, i) => ({ key: i, name: k.name, category: k.category, cls: 255, room: k.room, raw: '' })) })),
+      };
+      try { writeFileSync(join(ctx.dataDir, 'vitrea-map.json'), JSON.stringify(this.map, null, 2)); } catch { /* kept in memory */ }
+      this.publish();
+    }
+    this.adminIndex.clear();
+    const clean = (s: string) => (s ?? '').replace(/\s+/g, ' ').trim();
+    let skipped = 0;
+    for (const [id, ks] of byNode) {
+      const node = this.map.nodes.find(n => n.id === id);
+      // A node is followed only when the controller and the map agree on it, key by key: a wrong match would show one lamp's state on another.
+      if (!node || node.keys.length !== ks.length || node.keys.some((k, i) => clean(k.name) !== clean(ks[i].name))) { skipped++; continue; }
+      ks.forEach((k, i) => this.adminIndex.set(`${id}:${k.akey}`, i));
+    }
+    ctx.log(skipped ? 'warn' : 'info', 'vitrea', `ערוץ הניהול: ${this.adminIndex.size} מקשים במעקב${skipped ? ` · ${skipped} מתגים לא תואמים למפה ולא מוצגים` : ''}`);
+  }
+
+  adminStatus(s: AdminStatus): void {
+    const key = this.adminIndex.get(`${s.node}:${s.akey}`);
+    if (key === undefined) return;
+    const { k } = this.info(s.node, key);
+    if (!k || !this.usable(k)) return;
+    const id = this.keyId(s.node, key);
+    // No radio contact: the controller's stored state is stale, so show "no contact" instead of a guess.
+    if (s.quality === NO_LINK) this.ctx!.update(id, { online: false, state: { on: false, moving: false, noLink: true } });
+    else { this.setKey(s.node, key, s.status, s.ratio); this.ctx!.update(id, { state: { noLink: false } }); }
+  }
+
+  adminDev(): void {
+    if (this.client) return;   // an app-channel session is active and reports the device itself
+    const a = this.adminInfo, m = this.map;
+    if (a.status === 'connected' && m) {
+      const keys = m.nodes.reduce((n, x) => n + x.keys.filter(k => this.usable(k)).length, 0);
+      this.dev(true, { status: 'connected', readOnly: true, rooms: m.rooms.length, keys, scenes: m.scenes.length, mapBuilt: m.built, error: null });
+    } else if (a.status === 'login-failed') this.dev(true, { status: 'login-failed', readOnly: true, error: a.error });
+    else if (a.status === 'paused') this.dev(true, { status: 'reconnecting', readOnly: true, error: null });
+    else this.dev(false, { status: 'error', readOnly: true, error: a.error });
   }
 
   waitForCredentials(): void {
@@ -202,7 +273,8 @@ export class VitreaAdapter implements Adapter {
         if (res.ok) this.ctx!.secrets.vitrea = { user, password: pass };
         else {
           this.reset();
-          if (prev?.user && prev?.password) void this.session(prev.user, prev.password, this.gen);
+          if (this.reader) this.adminDev();
+          else if (prev?.user && prev?.password) void this.session(prev.user, prev.password, this.gen);
           else this.waitForCredentials();
         }
         resolve(res);
@@ -379,6 +451,7 @@ export class VitreaAdapter implements Adapter {
   // entity: vitrea.<node>.<key> or vitrea.scene.<n>; action per kind (see app).
   async command(entity: string, action: string, value?: number): Promise<{ ok: boolean; error?: string }> {
     const c = this.client;
+    if (!c && this.reader) return { ok: false, error: 'בשלב הזה האפליקציה רק מציגה את מצב האורות. הפעלה מהאפליקציה תתווסף בשלב הבא.' };
     if (!c || !this.map) return { ok: false, error: 'הבקר לא מחובר' };
     const parts = entity.split('.');
     const check = (r: Frame, op: number) => r.op === op || (r.op === OP.ACK && r.data[0] === 0);
@@ -414,6 +487,7 @@ export class VitreaAdapter implements Adapter {
 
   stop(): void {
     this.stopped = true;
+    this.reader?.stop();
     for (const t of this.timers) clearTimeout(t);
     this.client?.close();
   }

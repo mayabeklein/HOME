@@ -158,7 +158,7 @@ function greeting() { const h = new Date().getHours(); return h < 5 ? 'לילה 
 let LAY = { spaces: [], moments: [] };
 async function loadSpaces() { try { LAY = await (await fetch('/api/spaces' + q())).json(); render(); } catch { /* offline: keep last */ } }
 const live = it => S.entities.get(it.id);
-const isOn = it => !!live(it)?.state?.on;
+const isOn = it => { const e = live(it); return !!e && e.online !== false && !!e.state?.on; };
 const isOpen = it => it.kind === 'blind' && (live(it)?.state?.position ?? 0) > 0;
 const GROUPS = {
   lights: { f: it => it.kind === 'light' && isOn(it), icon: 'light', label: 'אורות', title: 'אורות דולקים' },
@@ -219,14 +219,14 @@ function bellList() {
 function itemTile(it) {
   const e = live(it), st = e?.state || {}, pend = S.pending.has(it.id) ? ' pend' : '';
   const icon = it.kind === 'light' ? 'light' : it.kind;
-  if (!e || it.kind === 'button') return `<div class="tile na" ${e ? '' : `data-it="${esc(it.id)}"`}><span class="r1"><span class="tn">${esc(it.name)}</span>${ic(icon)}</span><span class="ts">${e ? 'מהמפסק בקיר' : 'לא מחובר'}</span></div>`;
+  if (!e || it.kind === 'button' || e.online === false) return `<div class="tile na" ${e ? '' : `data-it="${esc(it.id)}"`}><span class="r1"><span class="tn">${esc(it.name)}</span>${ic(icon)}</span><span class="ts">${!e ? 'לא מחובר' : it.kind === 'button' ? 'מהמפסק בקיר' : 'אין קשר למתג'}</span></div>`;
   const dim = !!st.dimmable, lvl = st.on && st.level > 0 && st.level <= 100 ? st.level : 0;
   const txt = st.on ? (dim && lvl ? `${lvl}%` : it.kind === 'light' ? 'דולק' : 'פועל') : 'כבוי';
   return `<button type="button" class="tile ${st.on ? 'on' : ''} ${dim ? 'dim' : ''}${pend}" data-it="${esc(it.id)}">${dim ? `<span class="fill" style="width:${st.on ? lvl || 100 : 0}%"></span>` : ''}<span class="r1"><span class="tn">${esc(it.name)}</span>${ic(icon)}</span><span class="ts">${txt}${dim ? ' · גרירה לעמעום' : ''}</span></button>`;
 }
 function blindRow(it) {
   const e = live(it), st = e?.state || {}, pos = typeof st.position === 'number' ? st.position : null;
-  const txt = !e ? 'לא מחובר' : st.moving ? 'בתנועה…' : pos === null ? '' : pos >= 100 ? 'פתוח' : pos <= 0 ? 'סגור' : `פתוח ${pos}%`;
+  const txt = !e ? 'לא מחובר' : e.online === false ? 'אין קשר למתג' : st.moving ? 'בתנועה…' : pos === null ? '' : pos >= 100 ? 'פתוח' : pos <= 0 ? 'סגור' : `פתוח ${pos}%`;
   const b = (act, i, label) => `<button type="button" data-bl="${esc(it.id)}|${act}" aria-label="${label}" ${e ? '' : 'disabled'}>${ic(i)}</button>`;
   return `<div class="srow ${S.pending.has(it.id) ? 'pend' : ''}"><div class="rn"><b>${esc(it.name)}</b><span>${txt}</span>${pos === null ? '' : `<div class="pbar"><i style="width:${pos}%"></i></div>`}</div><div class="tri">${b('open', 'up', 'פתיחה')}${b('stop', 'stop', 'עצירה')}${b('close', 'down', 'סגירה')}</div></div>`;
 }
