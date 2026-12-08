@@ -19,6 +19,8 @@
   "moments": [
     { "name": "כיבוי אורות", "icon": "moon", "do": [{ "kinds": ["light"], "action": "off" }] },
     { "name": "תריסים למטה", "icon": "blind", "do": [{ "kinds": ["blind"], "name": "תריס", "action": "close" }] },
+    { "name": "תריסים למטה · קומת קרקע", "icon": "blind", "do": [{ "kinds": ["blind"], "name": "תריס", "floor": "קומת קרקע", "action": "close" }] },
+    { "name": "תריסים למטה · קומת חדרים", "icon": "blind", "do": [{ "kinds": ["blind"], "name": "תריס", "floor": "קומת חדרים", "action": "close" }] },
     { "name": "כיבוי מזגנים", "icon": "ac", "do": [{ "kinds": ["button"], "name": "מזגן", "action": "off" }] },
     { "name": "לילה טוב", "icon": "bed", "do": [{ "kinds": ["light"], "action": "off" }, { "kinds": ["blind"], "name": "תריס", "action": "close" }] },
     { "name": "יוצאים", "icon": "door", "do": [{ "kinds": ["light"], "action": "off" }, { "kinds": ["button"], "name": "מזגן", "action": "off" }] }
