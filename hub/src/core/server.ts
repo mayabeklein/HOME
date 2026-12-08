@@ -8,6 +8,7 @@ import type { Entity } from '../types.ts';
 import type { Inventory } from './inventory.ts';
 import type { Schedules } from './schedules.ts';
 import type { Shabbat } from './shabbat.ts';
+import type { Activity } from './activity.ts';
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -33,9 +34,11 @@ function readJson(req: IncomingMessage, max = 4096): Promise<any> {
   });
 }
 
-export function startServer(opts: { host: string; port: number; appDir: string; state: State; db: Db; family: Family; inventory: Inventory; started: number; controlEnabled: boolean; setup?: SetupHandlers; command?: CommandHandler; phone?: (person: string) => { rows: string[]; hub: string }; restart?: () => void; schedules?: () => Schedules; shabbat?: () => Shabbat; spaces?: (can: (it: { id: string; name: string; kind: string; room: string }) => boolean) => unknown }) {
-  const { state, db, family } = opts;
+export function startServer(opts: { host: string; port: number; appDir: string; state: State; db: Db; family: Family; inventory: Inventory; started: number; controlEnabled: boolean; setup?: SetupHandlers; command?: CommandHandler; phone?: (person: string) => { rows: string[]; hub: string }; restart?: () => void; schedules?: () => Schedules; shabbat?: () => Shabbat; activity?: Activity; spaces?: (can: (it: { id: string; name: string; kind: string; room: string }) => boolean) => unknown }) {
+  const { state, db, family, activity } = opts;
   const clients = new Map<ServerResponse, Viewer>();
+  // phones of this person with the app open right now (the hub PC's own preview does not count)
+  const online = (person: string) => { let n = 0; for (const v of clients.values()) if (!v.local && v.person?.id === person) n++; return n; };
 
   const send = (res: ServerResponse, code: number, body: unknown, headers: Record<string, string> = {}) => {
     res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers });
@@ -96,9 +99,16 @@ export function startServer(opts: { host: string; port: number; appDir: string; 
           return send(res, 200, { ok: true, person: family.publicPerson(r.person) },
             { 'set-cookie': `${COOKIE}=${r.token}; Path=/; Max-Age=63072000; HttpOnly; SameSite=Lax` });
         }
+        // A phone's own automation reporting battery / place. No cookie there, so it carries a private key in the body.
+        if (p === '/api/report' && req.method === 'POST') {
+          if (!activity) return send(res, 404, { ok: false, error: 'not available' });
+          const b = await readJson(req);
+          const r = activity.report(String(b.key ?? ''), b, family.people);
+          return send(res, r.ok ? 200 : 403, r);
+        }
         const v = viewer(req, url.searchParams.get('as'));
         if (p === '/api/me') return send(res, 200, v
-          ? { paired: true, lan: !isLoopback(opts.host) && opts.host !== 'localhost', admin: v.admin, local: v.local, person: family.publicPerson(v.person), media: family.section(v.person, v.admin, 'media'), shabbat: opts.shabbat?.().status() ?? null }
+          ? { paired: true, lan: !isLoopback(opts.host) && opts.host !== 'localhost', admin: v.admin, local: v.local, person: family.publicPerson(v.person), media: family.section(v.person, v.admin, 'media'), told: v.person && !v.admin && activity ? activity.told(v.person) : null, shabbat: opts.shabbat?.().status() ?? null }
           : { paired: false });
         if (!v) return send(res, 401, { ok: false, error: 'המכשיר הזה עוד לא צורף לבית' });
 
@@ -106,6 +116,7 @@ export function startServer(opts: { host: string; port: number; appDir: string; 
           res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
           res.write(`event: snapshot\ndata: ${JSON.stringify(snapshot(v))}\n\n`);
           clients.set(res, v);
+          if (!v.local && v.person) activity?.record(v.person, 'open');
           req.on('close', () => clients.delete(res));
           return;
         }
@@ -119,8 +130,14 @@ export function startServer(opts: { host: string; port: number; appDir: string; 
           const id = String(b.entity ?? '');
           const act = v.local && b.as ? viewer(req, String(b.as)) ?? v : v;
           const e = state.entities.get(id);
-          if (!act.admin && !(e && visible(act, e))) return send(res, 403, { ok: false, error: 'אין לך הרשאה לפריט הזה' });
-          return send(res, 200, await opts.command(id, String(b.action ?? ''), b.value === undefined ? undefined : Number(b.value), act.person?.name ?? 'מחשב הבית'));
+          const phone = !v.local && v.person ? v.person : null;       // a real phone, not a parent's preview on the hub PC
+          if (!act.admin && !(e && visible(act, e))) {
+            if (phone) activity?.record(phone, 'blocked', id, `${e?.name ?? id} · ${String(b.action ?? '')}`);
+            return send(res, 403, { ok: false, error: 'אין לך הרשאה לפריט הזה' });
+          }
+          const out = await opts.command(id, String(b.action ?? ''), b.value === undefined ? undefined : Number(b.value), act.person?.name ?? 'מחשב הבית');
+          if (phone) activity?.record(phone, 'command', id, `${e?.name ?? id} · ${String(b.action ?? '')}${b.value === undefined ? '' : ' ' + Number(b.value)}${out.ok ? '' : ' · נכשל'}`);
+          return send(res, 200, out);
         }
 
         // ---- parents only from here ----
@@ -128,14 +145,25 @@ export function startServer(opts: { host: string; port: number; appDir: string; 
         if (p === '/api/log') return send(res, 200, db.logs(Number(url.searchParams.get('limit') ?? 200)));
         if (p === '/api/hosts') return send(res, 200, db.hosts());
         if (p === '/api/history') return send(res, 200, db.history(String(url.searchParams.get('entity')), Number(url.searchParams.get('limit') ?? 200)));
-        if (p === '/api/family' && req.method === 'GET') return send(res, 200, family.admin());
+        if (p === '/api/family' && req.method === 'GET') return send(res, 200, { ...(family.admin() as object), watch: activity ? Object.fromEntries(family.people.map(x => [x.id, activity.brief(x)])) : {} });
+        if (p === '/api/family/activity' && req.method === 'GET') {
+          const who = family.get(String(url.searchParams.get('person')));
+          if (!who || !activity) return send(res, 404, { ok: false, error: 'בן משפחה לא קיים' });
+          return send(res, 200, { ok: true, ...(activity.detail(who) as object) });
+        }
         if (p.startsWith('/api/family/') && req.method === 'POST') {
           const b = await readJson(req);
           const who = String(b.person ?? '');
           try {
             switch (p.slice('/api/family/'.length)) {
               case 'person': return send(res, 200, { ok: true, id: family.upsert(b).id });
-              case 'remove': family.remove(who); return send(res, 200, { ok: true });
+              case 'remove': family.remove(who); activity?.forget(who); return send(res, 200, { ok: true });
+              case 'watch': if (!family.get(who) || !activity) break; activity.set(who, b); return send(res, 200, { ok: true });
+              // the key is shown once, and only on the hub PC's own screen
+              case 'reportkey': if (!family.get(who) || !activity) break;
+                if (!v.local) return send(res, 403, { ok: false, error: 'מפתח הדיווח מוצג רק במחשב הבית' });
+                return send(res, 200, { ok: true, key: activity.newKey(who), hub: (() => { try { return opts.phone?.(who).hub ?? ''; } catch { return ''; } })() });
+              case 'reportkey-drop': if (!family.get(who) || !activity) break; activity.dropKey(who); return send(res, 200, { ok: true });
               case 'perm':
                 if (b.room !== undefined) family.setRoom(who, String(b.room), !!b.allow);
                 else if (b.item !== undefined) family.setItem(who, String(b.item), !!b.allow);
@@ -240,5 +268,5 @@ export function startServer(opts: { host: string; port: number; appDir: string; 
   setInterval(() => { for (const c of clients.keys()) c.write(': ping\n\n'); }, 25000).unref();
 
   server.listen(opts.port, opts.host);
-  return { server, broadcast };
+  return { server, broadcast, online };
 }

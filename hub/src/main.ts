@@ -20,6 +20,7 @@ import { IppAdapter } from './adapters/ipp.ts';
 import { RemoteAdapter, phoneSetup } from './adapters/remote.ts';
 import { VitreaAdapter, mapCatalog } from './adapters/vitrea.ts';
 import { Family } from './core/family.ts';
+import { Activity } from './core/activity.ts';
 import { Inventory } from './core/inventory.ts';
 import { Schedules } from './core/schedules.ts';
 import { Shabbat } from './core/shabbat.ts';
@@ -73,7 +74,10 @@ inventory.overlay(devices);
 
 let vitrea: VitreaAdapter | undefined;
 const byDevice = new Map<string, PollAdapter>();
-const { broadcast } = startServer({
+let onlineFn: (person: string) => number = () => 0;
+// What parents see about each phone's use of the app. Local only (data/home.db, data/watch.json).
+const activity = new Activity(dataDir, db, { online: id => onlineFn(id), warn: msg => ctx.log('warn', 'family', msg) });
+const { broadcast, online } = startServer({
   host: config.server?.host ?? '127.0.0.1', port: config.server?.port ?? 8787,
   appDir: join(root, 'app'), state, db, family, inventory, started, controlEnabled: !!config.control?.enabled,
   phone: id => phoneSetup(dataDir, id),
@@ -82,6 +86,7 @@ const { broadcast } = startServer({
   command: (entity, action, value, who) => runCommand(entity, action, value, who),
   schedules: () => schedules,
   shabbat: () => shabbat,
+  activity,
   spaces: spacesFor,
   setup: {
     // Entered by the user on the hub PC. Tested against the controller first; saved locally only on success.
@@ -125,6 +130,7 @@ process.stdout.on('error', () => { consoleOk = false; });
 process.stderr.on('error', () => { consoleOk = false; });
 const say = (line: string) => { if (!consoleOk) return; try { console.log(line); } catch { consoleOk = false; } };
 
+onlineFn = online;
 const ctx: HubContext = {
   update: (id, patch) => state.upsert(id, patch),
   log: (level, source, msg) => { const row = db.addLog(level, source, msg); broadcast('log', row); say(`[${level}] ${source}: ${msg}`); },
