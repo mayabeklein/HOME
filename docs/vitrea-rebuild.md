@@ -604,3 +604,26 @@ Maya approved stage 2. The 2021 image is on the controller and verified.
 - **Result (read-only checks after restart):** floors 3, rooms 21 (Hebrew names read back), nodes 35; `0x0a` unchanged; admin login on 11501 still works. The coexistence code is now the 2021 value - it differed from the post-wipe value, so the wipe had generated a new code while the switches kept the old one. `GetNodeStatus 0x23` / `GetNodeKeyStatus 0x29` return per-key states for the sampled nodes.
 - **Not yet proven:** that a command actually moves a switch (no light was toggled at night), and the hub's 11503 login with the restored user table. The hub retries on its own backoff; if its user is not among the restored 2021 app users, a parent enters one in the app's setup screen.
 - **Rollback:** `vbox-image-2026-12-08T21-36-54-913Z.bin` (the empty post-wipe state) with the same tool. Note it would also bring back the post-wipe coexistence code.
+
+## 2026-12-09 (night) — FIRST REAL SWITCH COMMAND AFTER THE RESTORE
+
+Proven end to end on port 11501 (admin session), seen by Maya with her own eyes:
+the guest-toilet light (node 25) went on for 20 s and off again.
+
+- **SetKeyStatus = opcode `0x28`**, data `[node, key, status, ratio, timerHi, timerLo]`, reply ACK.
+  Status is an ASCII letter: `O` on, `F` off, `R` released, `S` short, `L` long
+  (key status replies also use `P` press, `H` high, `N` normal). Plain switch: ratio 0, timer 0.
+- **Key numbering:** a single-key node answers on key `0` only (keys 1, 2 give ERROR).
+  Multi-key nodes answered on keys 1 and 2; whether they start at 0 or 1 is NOT settled,
+  so the name ↔ key mapping in `vitrea-map.json` must be re-checked before commanding them.
+  An earlier try on node 17 key 2 was ACKed but nobody saw the lamp (possibly the garden key).
+- **Session:** the box drops an idle admin session after a few seconds; poll (`0x29`) every ~2 s to keep it.
+- **Link indicator (inference, not documented):** byte 6 of the `0x29` reply is a small number
+  that drifts on 30 nodes and is `255` on 5 nodes: 18 (kitchen / dining), 33 (parents),
+  22 (Kai), 36 (outdoor kitchenette), 27 (not in the map). Node 18 also showed "on" while the
+  chandelier was physically off and refused SetKeyStatus with ERROR. These five look out of
+  radio contact with the controller; cause not yet known.
+- `GetNodeStatus 0x23 [node, 1]` (force refresh) answers with cmd `0xff`, empty.
+
+Still open: the five silent nodes, key numbering on multi-key nodes, and the hub's own
+login on 11503 (the hub does not use 11501 for control yet).
