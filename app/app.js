@@ -373,7 +373,7 @@ document.addEventListener('click', e => {
   if (t('#veil')) return closeSheet();
   if (t('#ask')) return openSheet('ask');
   if (t('#bell')) return openSheet('alerts');
-  if (t('#meb')) return openSheet('me');
+  if (t('#meb')) return ME.admin ? showTab('admin') : openSheet('me');   // a parent goes straight to the console; a child sees what is shared
   if (b = t('[data-go]')) { closeSheet(); return showTab(b.dataset.go); }
   if (b = t('[data-fav]')) { toggleFav(b.dataset.fav); return renderSheet(); }
   if (b = t('[data-pw]')) { const s = LAY.spaces.find(x => x.name === b.dataset.pw); return turnOff(s.items.filter(isOn), `${s.name}: הכול כובה`); }

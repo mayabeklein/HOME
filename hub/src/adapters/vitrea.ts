@@ -211,7 +211,9 @@ export class VitreaAdapter implements Adapter {
       if (now !== undefined && !ks.every(k => keys.some(x => x.node === now && x.akey === k.akey))) { skipped++; continue; }
       ks.forEach((k, i) => this.adminIndex.set(`${now ?? id}:${k.akey}`, { node: id, key: i }));
     }
-    ctx.log(skipped ? 'warn' : 'info', 'vitrea', `ערוץ הניהול: ${this.adminIndex.size} מקשים במעקב${skipped ? ` · ${skipped} מתגים לא תואמים למפה ולא מוצגים` : ''}`);
+    const told = `${this.adminIndex.size}/${skipped}`;
+    const fresh = told !== this.toldLayout; this.toldLayout = told;
+    if (fresh) ctx.log(skipped ? 'warn' : 'info', 'vitrea', `ערוץ הניהול: ${this.adminIndex.size} מקשים במעקב${skipped ? ` · ${skipped} מתגים לא תואמים למפה ולא מוצגים` : ''}`);
   }
 
   adminStatus(s: AdminStatus): void {
@@ -460,6 +462,7 @@ export class VitreaAdapter implements Adapter {
   }
 
   noScenes = false;
+  toldLayout = '';
   publish(): void {
     for (const it of mapCatalog(this.map!)) {
       if (it.kind === 'scene' && this.noScenes) continue;

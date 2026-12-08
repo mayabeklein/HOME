@@ -41,6 +41,11 @@ const devices: DeviceConfig[] = config.devices;
 const critical = new Set(devices.filter(d => d.critical).map(d => d.id));
 
 // The list of rooms and items for permissions: from the saved house map, so it works even while the controller is offline.
+// how a command reads in the house log
+const SAID: Record<string, string> = { on: 'הדלקה', off: 'כיבוי', open: 'פתיחה', close: 'סגירה', stop: 'עצירה', run: 'הפעלה' };
+const said = (action: string, value?: number) => action === 'level' ? `עמעום ל-${value}%` : action === 'position' ? `הזזה ל-${value}%`
+  : action === 'on' && value !== undefined ? `הדלקה ל-${value} דק׳` : (SAID[action] ?? action) + (value !== undefined ? ' ' + value : '');
+
 const catalog = () => {
   const live = state.list().filter(e => e.id.startsWith('vitrea.')).map(e => ({ id: e.id, name: e.name, kind: e.kind, room: e.room ?? 'ללא חדר' }));
   if (live.length) return live;
@@ -123,7 +128,7 @@ async function runCommand(entity: string, action: string, value: number | undefi
       else if (pa) { await pa.command(action, value); res = { ok: true }; }
       else res = { ok: false, error: 'אין שליטה במכשיר הזה' };
     } catch (e) { res = { ok: false, error: e instanceof Error ? e.message : String(e) }; }
-    ctx.log(res.ok ? 'info' : 'warn', dev, `${who}: ${name} · ${action}${value !== undefined ? ' ' + value : ''}${res.ok ? '' : ' · נכשל: ' + res.error}`);
+    ctx.log(res.ok ? 'info' : 'warn', dev, `${who}: ${name} · ${said(action, value)}${res.ok ? '' : ' · נכשל: ' + res.error}`);
     return res;
 }
 
