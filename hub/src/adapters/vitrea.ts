@@ -160,6 +160,8 @@ export class VitreaAdapter implements Adapter {
   start(ctx: HubContext): void {
     this.ctx = ctx;
     const file = join(ctx.dataDir, 'vitrea-map.json');
+    // The controller's scenarios cannot be run over the admin channel, so they are not offered there (moments are KLEIN's own).
+    this.noScenes = !!this.d.adminPort && existsSync(join(ctx.dataDir, '..', 'config', 'vitrea-admin-pass.txt'));
     if (existsSync(file)) {
       try { const m = JSON.parse(readFileSync(file, 'utf8')); if (m.version === 2) { this.map = m; this.publish(); } } catch { /* rebuilt on the next connection */ }
     }
@@ -457,8 +459,10 @@ export class VitreaAdapter implements Adapter {
     return { k, cat: CATEGORY[k?.category ?? -1] ?? { kind: 'switch' } };
   }
 
+  noScenes = false;
   publish(): void {
     for (const it of mapCatalog(this.map!)) {
+      if (it.kind === 'scene' && this.noScenes) continue;
       this.ctx!.update(it.id, it.kind === 'scene'
         ? { device: 'vitrea', kind: 'scene', group: 'scenes', online: true, room: it.room, name: it.name, state: {} }
         : { device: 'vitrea', kind: it.kind, group: 'lights', online: true, room: it.room, name: it.name, state: { dimmable: it.dimmable } });

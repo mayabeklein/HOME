@@ -20,6 +20,7 @@ const POWER = { on: 'פועל', standby: 'כבוי (המתנה)' };
 
 // ---------- navigation ----------
 let tab = location.hash.slice(1) || 'home';
+addEventListener('hashchange', () => { const t = location.hash.slice(1); if (t && t !== tab && document.getElementById('tab-' + t)) showTab(t); });
 if (tab === 'lights') tab = 'spaces';
 const PI = {
   home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',

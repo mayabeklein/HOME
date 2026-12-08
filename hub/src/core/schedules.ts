@@ -24,7 +24,7 @@ export type Target = { id: string; name: string; room: string; kind: string };
 // what may be asked of each kind of thing, and the words shown for it
 export const ACTIONS: Record<string, Record<string, string>> = {
   light: { on: 'הדלקה', off: 'כיבוי' }, switch: { on: 'הדלקה', off: 'כיבוי' }, fan: { on: 'הדלקה', off: 'כיבוי' },
-  boiler: { on: 'הדלקה', off: 'כיבוי' },
+  boiler: { on: 'הדלקה', off: 'כיבוי' }, button: { on: 'הדלקה', off: 'כיבוי' },
   blind: { open: 'פתיחה', close: 'סגירה' },
   scene: { run: 'הפעלה' },
   media: { on: 'הדלקה', off: 'כיבוי' },
