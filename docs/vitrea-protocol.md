@@ -84,3 +84,11 @@ maps old node -> new node; the hub then shows and commands the old node's names 
 (same model, same key slots). Nothing is changed on the controller. First case: parents' room, 33 -> 37,
 confirmed by pressing each key and watching the pushes.
 A second admin login while a session is open gets no answer (one admin session at a time).
+
+### Pairing window (2026-12-09)
+
+`0x14 [1]` opens the controller's join window, `0x14 [0]` closes it; the reply is a `0x14 [state, 0]` frame, not an ACK.
+Switches that were replaced on the wall and never paired joined on their own within 3 seconds of the window opening,
+with no key press. The controller announces each with `0xc8 [status, nodeNo, 8-byte address]` and gives it the next free
+node number. Kitchen/dining became node 39 and Kai's room node 38; both are followed through `replaced` (18 -> 39, 22 -> 38).
+A full flash image was taken first with `ops/vitrea-box-image.mjs`. The window was open for four minutes, once.
