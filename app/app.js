@@ -15,7 +15,7 @@ const ago = ts => {
   return new Date(ts).toLocaleDateString('he-IL');
 };
 const time = ts => new Date(ts).toLocaleString('he-IL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-const CRITICAL = new Set(['router', 'mesh1', 'mesh2', 'rti', 'vitrea', 'internet']);
+const CRITICAL = new Set(['router', 'mesh1', 'mesh2', 'vitrea', 'internet']);
 const POWER = { on: 'פועל', standby: 'כבוי (המתנה)' };
 
 // ---------- navigation ----------
@@ -138,7 +138,7 @@ function deviceCard(e) {
     const txt = { connected: `מחובר · ${st.rooms} חדרים · ${st.keys} מפסקים`, 'no-credentials': 'הבקר עונה · ממתין למשתמש ייעודי', 'login-failed': st.error, reconnecting: 'מתחבר מחדש…', error: st.error }[st.status] || st.status;
     return card(e, `<div class="meta">${esc(txt)}</div>`);
   }
-  if (e.id === 'rti') return card(e, `<div class="meta">${e.online ? 'עונה' : 'לא מגיב'} · <a href="${esc(st.diagnostics)}" target="_blank" style="color:var(--accent)">דף אבחון</a></div>`);
+  if (e.id === 'rti') return card(e, `<div class="meta">${e.online ? 'עונה' : 'מנותק בכוונה'} · <a href="${esc(st.diagnostics)}" target="_blank" style="color:var(--accent)">דף אבחון</a></div>`);
   const meta = e.online ? (st.latencyMs !== undefined ? `זמן תגובה ${st.latencyMs} ms` : 'תקין') : `לא מגיב מאז ${time(e.changed)}`;
   return card(e, `<div class="meta">${meta}</div>`);
 }
@@ -282,7 +282,7 @@ function blindRow(it) {
 
 // ---------- sheets ----------
 let SHEET = null, drag = null;
-function openSheet(type, id) { SHEET = { type, id }; const el = $('sheet'); el.innerHTML = ''; el.className = 'sheet on ' + type; renderSheet(); el.scrollTop = 0; $('veil').classList.add('on'); }
+function openSheet(type, id) { SHEET = { type, id }; const el = $('sheet'); el.innerHTML = ''; el.className = 'sheet on sh-' + type; renderSheet(); el.scrollTop = 0; $('veil').classList.add('on'); }
 function closeSheet() { SHEET = null; $('sheet').classList.remove('on'); $('veil').classList.remove('on'); }
 function renderSheet() {
   if (!SHEET || drag || dial) return;
@@ -357,7 +357,9 @@ async function runMoment(i) {
   if (!vitreaOk()) return toast('התאורה והתריסים לא מחוברים כרגע');
   S.pending.add('moment' + i); render();
   let ok = true;
-  for (const id of m.steps) ok = await command(id, 'run') && ok;
+  // only what actually needs it: a light that is on, a blind that is open
+  const need = st => { const e = S.entities.get(st.id), s = e?.state || {}; return st.action === 'run' || (e && e.online !== false && (st.action === 'off' ? !!s.on : st.action === 'close' ? (s.position ?? 100) > 0 : true)); };
+  for (const st of m.steps.filter(need)) ok = await command(st.id, st.action) && ok;
   S.pending.delete('moment' + i); render();
   if (ok) toast(`"${m.name}" הופעל`, true);
 }

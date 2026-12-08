@@ -16,11 +16,10 @@
     { "name": "מחסן", "floor": "מרתף", "rooms": ["מחסן"] }
   ],
   "moments": [
-    { "name": "כיבוי אורות", "icon": "moon", "scenes": ["כיבוי תאורה כללי"] },
-    { "name": "אירוח", "icon": "glass", "scenes": ["תרחיש אורחים"] },
-    { "name": "תריסים למטה", "icon": "blind", "scenes": ["הורדת תריסים כל הבית"] },
-    { "name": "כיבוי מזגנים", "icon": "ac", "scenes": ["כיבוי מזגנים כללי"] },
-    { "name": "לילה טוב", "icon": "bed", "scenes": ["כיבוי תאורה כללי", "הורדת תריסים כל הבית"] },
-    { "name": "יוצאים", "icon": "door", "scenes": ["כיבוי תאורה כללי", "כיבוי מזגנים כללי"] }
+    { "name": "כיבוי אורות", "icon": "moon", "do": [{ "kinds": ["light"], "action": "off" }] },
+    { "name": "תריסים למטה", "icon": "blind", "do": [{ "kinds": ["blind"], "name": "תריס", "action": "close" }] },
+    { "name": "כיבוי מזגנים", "icon": "ac", "do": [{ "kinds": ["button"], "name": "מזגן", "action": "off" }] },
+    { "name": "לילה טוב", "icon": "bed", "do": [{ "kinds": ["light"], "action": "off" }, { "kinds": ["blind"], "name": "תריס", "action": "close" }] },
+    { "name": "יוצאים", "icon": "door", "do": [{ "kinds": ["light"], "action": "off" }, { "kinds": ["button"], "name": "מזגן", "action": "off" }] }
   ]
 }

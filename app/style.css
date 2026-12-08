@@ -363,7 +363,7 @@ main h2 small { font-family:var(--sans); font-size:12.5px; color:var(--mute); fo
 .sheet { position:fixed; z-index:31; inset-inline:0; bottom:0; max-height:90vh; overflow-y:auto; overscroll-behavior:contain; border-radius:26px 26px 0 0; border:1px solid var(--line); border-bottom:0;
   background:linear-gradient(180deg, #2E221B, #1F1713); padding:10px 16px calc(env(safe-area-inset-bottom) + 24px); transform:translateY(105%); transition:transform .32s cubic-bezier(.2,.8,.2,1); visibility:hidden; }
 .sheet.on { transform:none; visibility:visible; }
-.sheet.ask { min-height:66vh; }
+.sheet.sh-ask { min-height:66vh; }
 .grab { width:42px; height:4px; border-radius:2px; background:var(--line); margin:0 auto 12px; }
 .shead { display:flex; align-items:center; justify-content:space-between; gap:10px; position:sticky; top:-10px; padding:10px 0; background:#2E221B; z-index:2; }
 .shead h3 { font-family:var(--serif); font-weight:500; font-size:25px; margin:0; line-height:1.2; }
@@ -449,3 +449,9 @@ button.sw.on { background:rgba(244,201,138,.2) !important; }
 .code bdi.rkey { font-size:15px; letter-spacing:.04em; word-break:break-all; user-select:all; }
 .none.told { font-size:12.5px; color:var(--mute); }
 #fam-activity select { width:100%; }
+
+/* touch targets: small controls keep their look but answer to a finger-sized area */
+.sw::after { content:''; position:absolute; inset:-10px -4px; }
+.swatches button { position:relative; }
+.swatches button::after { content:''; position:absolute; inset:-7px; }
+@media (pointer:coarse) { .crumb-back, button.ghost { min-height:44px; } }

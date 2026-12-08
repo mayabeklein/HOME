@@ -53,7 +53,7 @@ const family = new Family(dataDir, catalog);
 type CatItem = { id: string; name: string; kind: string; room: string };
 const spacesFor = (can: (it: CatItem) => boolean) => {
   const f = join(root, 'config', 'spaces.json');
-  const cfg: { spaces?: { name: string; floor?: string; fav?: boolean; rooms?: string[]; items?: string[] }[]; moments?: { name: string; icon?: string; scenes?: string[] }[] } = existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : {};
+  const cfg: { spaces?: { name: string; floor?: string; fav?: boolean; rooms?: string[]; items?: string[] }[]; moments?: { name: string; icon?: string; scenes?: string[]; do?: { kinds: string[]; name?: string; action: string }[] }[] } = existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : {};
   const all = catalog() as CatItem[];
   const out = (cfg.spaces ?? []).map(s => ({ name: s.name, floor: s.floor ?? '', fav: !!s.fav, items: [] as { id: string; name: string; kind: string }[] }));
   const byItem = new Map<string, number>(), byRoom = new Map<string, number>();
@@ -65,8 +65,12 @@ const spacesFor = (can: (it: CatItem) => boolean) => {
     out[i].items.push({ id: it.id, name: it.name, kind: it.kind });
   }
   const scenes = all.filter(it => it.kind === 'scene');
-  const moments = (cfg.moments ?? []).map(m => ({ name: m.name, icon: m.icon ?? '', steps: (m.scenes ?? []).map(n => scenes.find(s => s.name.trim() === n.trim())) }))
-    .filter(m => m.steps.length && m.steps.every(s => s && can(s))).map(m => ({ ...m, steps: m.steps.map(s => s!.id) }));
+  // A moment is carried out by KLEIN itself: "do" picks items by kind (and optionally by a word in the name) and gives the action.
+  // The controller's own scenarios ("scenes") stay supported for a channel that can run them.
+  const moments = (cfg.moments ?? []).map(m => ({ name: m.name, icon: m.icon ?? '',
+    steps: m.do ? m.do.flatMap(d => all.filter(it => d.kinds.includes(it.kind) && (!d.name || it.name.includes(d.name))).map(it => ({ it, action: d.action })))
+      : (m.scenes ?? []).map(n => ({ it: scenes.find(s => s.name.trim() === n.trim()), action: 'run' })) }))
+    .filter(m => m.steps.length && m.steps.every(s => s.it && can(s.it))).map(m => ({ ...m, steps: m.steps.map(s => ({ id: s.it!.id, action: s.action })) }));
   return { spaces: out.filter(s => s.items.length), moments };
 };
 const inventory = new Inventory(dataDir, secretsPath, devices);
