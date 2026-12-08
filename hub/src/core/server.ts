@@ -34,7 +34,7 @@ function readJson(req: IncomingMessage, max = 4096): Promise<any> {
   });
 }
 
-export function startServer(opts: { host: string; port: number; appDir: string; state: State; db: Db; family: Family; inventory: Inventory; started: number; controlEnabled: boolean; setup?: SetupHandlers; command?: CommandHandler; phone?: (person: string) => { rows: string[]; hub: string }; restart?: () => void; schedules?: () => Schedules; shabbat?: () => Shabbat; activity?: Activity; spaces?: (can: (it: { id: string; name: string; kind: string; room: string }) => boolean) => unknown }) {
+export function startServer(opts: { host: string; port: number; appDir: string; state: State; db: Db; family: Family; inventory: Inventory; started: number; controlEnabled: boolean; setup?: SetupHandlers; command?: CommandHandler; phone?: (person: string) => { rows: string[]; hub: string }; restart?: () => void; schedules?: () => Schedules; shabbat?: () => Shabbat; activity?: Activity; house?: { get: () => unknown; edit: (op: string, b: Record<string, unknown>) => void }; spaces?: (can: (it: { id: string; name: string; kind: string; room: string }) => boolean) => unknown }) {
   const { state, db, family, activity } = opts;
   const clients = new Map<ServerResponse, Viewer>();
   // phones of this person with the app open right now (the hub PC's own preview does not count)
@@ -142,6 +142,12 @@ export function startServer(opts: { host: string; port: number; appDir: string; 
 
         // ---- parents only from here ----
         if (!v.admin) return send(res, 403, { ok: false, error: 'להורים בלבד' });
+        if (p === '/api/house') return send(res, 200, { spaces: opts.house?.get() ?? [] });
+        if (p.startsWith('/api/house/') && req.method === 'POST') {
+          const b = await readJson(req);
+          try { opts.house!.edit(p.slice('/api/house/'.length), b); return send(res, 200, { ok: true }); }
+          catch (e) { return send(res, 400, { ok: false, error: (e as Error).message }); }
+        }
         if (p === '/api/log') return send(res, 200, db.logs(Number(url.searchParams.get('limit') ?? 200)));
         if (p === '/api/hosts') return send(res, 200, db.hosts());
         if (p === '/api/history') return send(res, 200, db.history(String(url.searchParams.get('entity')), Number(url.searchParams.get('limit') ?? 200)));

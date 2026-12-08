@@ -53,10 +53,10 @@ const PI = {
   save: '<path d="M5 3h11l3 3v15H5zM8 3v5h7V3M8 14h8v7H8z"/>',
 };
 const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${PI[n] || PI.light}</svg>`;
-const TITLES = { spaces: ['מרחבים', 'כל מה שיש בחדר במקום אחד: אור, תריסים, אקלים'], media: ['מדיה', ''], admin: ['ניהול', 'בני הבית, המשתמשים והמערכת — במקום אחד'], auto: ['אוטומציות ושבת', 'מה הבית עושה לבד, לפי השעון והשמש'], net: ['מערכת ומכשירים', ''], log: ['יומן הבית', 'מי הפעיל מה ומתי'], setup: ['בני הבית והרשאות', ''] };
+const TITLES = { spaces: ['מרחבים', 'כל מה שיש בחדר במקום אחד: אור, תריסים, אקלים'], media: ['מדיה', ''], admin: ['ניהול', 'בני הבית, המשתמשים והמערכת — במקום אחד'], auto: ['אוטומציות ושבת', 'מה הבית עושה לבד, לפי השעון והשמש'], net: ['מערכת ומכשירים', ''], log: ['יומן הבית', 'מי הפעיל מה ומתי'], setup: ['בני הבית והרשאות', ''], house: ['מבנה הבית', 'קומות, חדרים ומה שייך לכל חדר. מה שרשום כאן הוא מקור האמת'] };
 $('tabs').innerHTML = [['home', 'הבית'], ['spaces', 'מרחבים'], null, ['media', 'מדיה'], ['admin', 'ניהול']]
   .map(n => n ? `<button type="button" data-tab="${n[0]}">${ic(n[0])}<span>${n[1]}</span></button>` : `<button type="button" class="askbtn" id="ask" aria-label="פקודה מהירה">${ic('search')}</button>`).join('');
-const ADMIN_SUB = ['admin', 'setup', 'net', 'log', 'auto'];
+const ADMIN_SUB = ['admin', 'setup', 'net', 'log', 'auto', 'house'];
 function showTab(t) {
   tab = t;
   // the "ניהול" rail item stays lit while inside any of its sub-screens
@@ -71,6 +71,7 @@ function showTab(t) {
   if (t === 'net') { loadHosts(); loadAssets(); }
   if (t === 'setup') loadFamily();
   if (t === 'auto') loadAuto();
+  if (t === 'house') loadHouse();
   if (t === 'admin') { if (!FAM) loadFamily(); renderAdmin(); }
   if (location.hash !== `#${t}`) history.replaceState(null, '', `#${t}`);
   render();
@@ -479,6 +480,67 @@ function renderLog() {
     : '<div class="empty">אין אירועים עדיין.</div>';
 }
 
+// ---------- house structure (parents): floors -> spaces -> what is in each; names and places are set here ----------
+let HOUSE = null, houseOpen = '', houseAdd = '';
+const KIND_HE = { light: 'אור', blind: 'תריס / וילון', boiler: 'דוד', switch: 'מפסק', button: 'מתג', fan: 'מאוורר' };
+async function loadHouse() { try { HOUSE = await (await fetch('/api/house')).json(); } catch { return; } render(); }
+async function housePost(op, body) {
+  try {
+    const r = await (await fetch('/api/house/' + op, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
+    if (!r.ok) { toast(r.error || 'השמירה נכשלה'); return false; }
+  } catch { toast('אין חיבור לשרת הבית'); return false; }
+  await loadHouse(); loadSpaces();
+  return true;
+}
+function houseEditor(s, floors, names) {
+  const loose = s.floor === 'עוד';   // a controller room nobody placed yet: its items can be moved out, nothing else
+  const opt = (v, cur) => `<option${v === cur ? ' selected' : ''}>${esc(v)}</option>`;
+  return `<div class="card setup profile hedit">
+    <div class="h">${esc(s.name)}</div>
+    ${loose ? '<div class="meta small">חדר מהבקר שעוד לא שויך. אפשר להעביר את הפריטים שלו למרחב אחר.</div>' : `<form data-hrename="${esc(s.name)}" autocomplete="off"><div class="two">
+      <label>שם המרחב<input name="name" value="${esc(s.name)}" required maxlength="30" dir="auto"></label>
+      <label>קומה<select data-hfloor="${esc(s.name)}">${floors.map(f => opt(f, s.floor)).join('')}</select></label></div>
+      <button type="submit">שמירת השם</button></form>`}
+    <div class="hitems">${s.items.map(it => `<div class="prow"><span>${esc(it.name)}<small>${KIND_HE[it.kind] || ''}</small></span>
+      <select data-hmove="${esc(it.name)}" aria-label="העברת ${esc(it.name)} למרחב אחר"><option value="">נמצא כאן</option>${names.filter(n => n !== s.name).map(n => `<option value="${esc(n)}">העברה אל ${esc(n)}</option>`).join('')}</select></div>`).join('')
+      || '<div class="meta small">אין כאן פריטים. כדי להוסיף, פותחים את המרחב שבו הפריט נמצא ומעבירים אותו לכאן.</div>'}</div>
+    ${!loose && !s.items.length ? `<div class="rowbtns"><button type="button" class="ghost danger" data-hdel="${esc(s.name)}">מחיקת המרחב</button></div>` : ''}
+  </div>`;
+}
+function renderHouse() {
+  const el = $('house');
+  if (!el || !HOUSE) return;
+  if (el.contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName)) return;   // not while someone is typing or choosing
+  const floors = [...new Set(HOUSE.spaces.map(s => s.floor))];
+  const real = floors.filter(f => f !== 'עוד'), names = HOUSE.spaces.filter(s => s.floor !== 'עוד').map(s => s.name);
+  el.innerHTML = floors.map(f => {
+    const list = HOUSE.spaces.filter(s => s.floor === f), open = list.find(s => s.name === houseOpen);
+    return `<section class="hfloor"><h2>${f === 'עוד' ? 'עוד לא שויך' : esc(f)}<span>${list.length} מרחבים</span></h2>
+      <div class="hrooms">${list.map(s => `<button type="button" class="hroom${s.name === houseOpen ? ' on' : ''}${s.items.length ? '' : ' empty'}" data-hroom="${esc(s.name)}" aria-expanded="${s.name === houseOpen}"><b>${esc(s.name)}</b><span>${s.items.length ? s.items.length + ' פריטים' : 'ריק'}</span></button>`).join('')}
+      ${f === 'עוד' ? '' : `<button type="button" class="hroom add" data-hadd="${esc(f)}">+ מרחב חדש</button>`}</div>
+      ${houseAdd === f ? `<form class="card setup profile hedit" data-hnew="${esc(f)}" autocomplete="off"><label>שם המרחב החדש ב${esc(f)}<input name="name" required maxlength="30" dir="auto"></label><button type="submit">הוספה</button></form>` : ''}
+      ${open ? houseEditor(open, real, names) : ''}</section>`;
+  }).join('');
+}
+$('house').addEventListener('click', e => {
+  const r = e.target.closest('[data-hroom]'), a = e.target.closest('[data-hadd]'), d = e.target.closest('[data-hdel]');
+  if (r) { houseOpen = houseOpen === r.dataset.hroom ? '' : r.dataset.hroom; houseAdd = ''; render(); }
+  else if (a) { houseAdd = houseAdd === a.dataset.hadd ? '' : a.dataset.hadd; houseOpen = ''; render(); }
+  else if (d && confirm(`למחוק את "${d.dataset.hdel}"?`)) { houseOpen = ''; housePost('remove', { space: d.dataset.hdel }); }
+});
+$('house').addEventListener('change', async e => {
+  const m = e.target.closest('[data-hmove]'), f = e.target.closest('[data-hfloor]');
+  if (m && m.value) { const item = m.dataset.hmove, to = m.value; m.blur(); if (await housePost('move', { item, space: to })) toast(`${item} עבר אל ${to}`, true); }
+  else if (f) { const space = f.dataset.hfloor, floor = f.value; f.blur(); await housePost('floor', { space, floor }); }
+});
+$('house').addEventListener('submit', async e => {
+  e.preventDefault();
+  const fm = e.target, name = fm.elements.name.value.trim();
+  document.activeElement?.blur();
+  if (fm.dataset.hnew) { houseAdd = ''; if (await housePost('add', { name, floor: fm.dataset.hnew })) { houseOpen = name; render(); } }
+  else if (fm.dataset.hrename && name !== fm.dataset.hrename && await housePost('rename', { space: fm.dataset.hrename, name })) { houseOpen = name; render(); }
+});
+
 // ---------- admin console: one place for household, users and the system (parents only) ----------
 function renderAdmin() {
   const hub = $('admin-hub');
@@ -498,6 +560,7 @@ function renderAdmin() {
   const nav = (go, icon, title, sub) => `<button type="button" class="srow go" data-go="${go}">${ic(icon)}<div class="rn"><b>${esc(title)}</b><span>${esc(sub)}</span></div></button>`;
   const cards = [
     nav('setup', 'users', 'בני הבית, משתמשים והרשאות', people != null ? `${people} בני בית · ${kids} ילדים · כרטיסים, ניידים, מה כל אחד רואה` : 'כרטיסים, ניידים, הרשאות פר-אדם'),
+    nav('house', 'home', 'מבנה הבית', 'קומות, חדרים, שמות ומה שייך לאן'),
     nav('net', 'system', 'המערכת והמכשירים', 'בקר התאורה, מקלטים, ראוטרים ורישום הציוד'),
     nav('auto', 'auto', 'אוטומציות ושבת', 'שעון שבת, תזמונים, כיבוי אוטומטי'),
     nav('log', 'log', 'יומן הבית', 'מי הפעיל מה ומתי'),
@@ -540,7 +603,7 @@ function render() {
     if (!ME.paired) return;
     $('sub').textContent = S.connected ? `מעודכן · ${new Date().toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })}` : 'אין חיבור לשרת הבית · מנסה שוב…';
     $('live').classList.toggle('off', !S.connected);
-    ({ home: renderHome, spaces: renderSpaces, media: renderMedia, net: renderNet, log: renderLog, setup: renderSetup, admin: renderAdmin, auto: () => {} }[tab] || renderHome)();
+    ({ home: renderHome, spaces: renderSpaces, media: renderMedia, net: renderNet, log: renderLog, setup: renderSetup, admin: renderAdmin, house: renderHouse, auto: () => {} }[tab] || renderHome)();
     renderChrome();
   });
 }

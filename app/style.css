@@ -455,3 +455,15 @@ button.sw.on { background:rgba(244,201,138,.2) !important; }
 .swatches button { position:relative; }
 .swatches button::after { content:''; position:absolute; inset:-7px; }
 @media (pointer:coarse) { .crumb-back, button.ghost { min-height:44px; } }
+
+/* house structure: each floor is a band, each space a box in it */
+.hfloor { margin-bottom:22px; }
+.hfloor h2 { display:flex; justify-content:space-between; align-items:baseline; gap:10px; }
+.hfloor h2 span { font-family:var(--sans, inherit); font-size:12px; font-weight:400; color:var(--mute); }
+.hrooms { display:grid; grid-template-columns:repeat(auto-fill,minmax(136px,1fr)); gap:8px; padding:10px; border:1px solid var(--line); border-radius:12px; background:rgba(255,255,255,.02); }
+.hroom { min-height:64px; display:flex; flex-direction:column; justify-content:center; gap:3px; padding:10px 12px; border:1px solid var(--line); border-radius:8px; background:var(--walnut); color:var(--linen); font:inherit; text-align:start; cursor:pointer; }
+.hroom b { font-weight:500; } .hroom span { font-size:12px; color:var(--mute); }
+.hroom.on { border-color:var(--brass-hi); box-shadow:0 0 0 2px rgba(226,197,140,.25); }
+.hroom.empty { border-style:dashed; }
+.hroom.add { border-style:dashed; background:none; color:var(--brass); align-items:center; }
+.hedit { margin-top:10px; } .hedit .hitems { margin-top:8px; } .hedit .prow { padding-inline:0; } .hedit .prow select { max-width:52%; }

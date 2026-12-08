@@ -1,6 +1,6 @@
 // Home hub - entry point.  Run:  node hub/src/main.ts
 // Reads config/home.json and config/secrets.local.json (local only, never committed).
-import { readFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { State } from './core/state.ts';
@@ -56,9 +56,12 @@ const family = new Family(dataDir, catalog);
 
 // The house by spaces (config/spaces.json) laid over the catalog; `can` leaves out what the viewer may not see.
 type CatItem = { id: string; name: string; kind: string; room: string };
-const spacesFor = (can: (it: CatItem) => boolean) => {
+// Once the structure is edited from the app it lives in data/house.json: from then on that file, not the repo default, is the truth.
+const houseFile = join(dataDir, 'house.json');
+const spacesFor = (can: (it: CatItem) => boolean, withEmpty = false) => {
   const f = join(root, 'config', 'spaces.json');
   const cfg: { spaces?: { name: string; floor?: string; fav?: boolean; rooms?: string[]; items?: string[] }[]; moments?: { name: string; icon?: string; scenes?: string[]; do?: { kinds: string[]; name?: string; floor?: string; action: string }[] }[] } = existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : {};
+  if (existsSync(houseFile)) cfg.spaces = JSON.parse(readFileSync(houseFile, 'utf8')).spaces;
   const all = catalog() as CatItem[];
   const out = (cfg.spaces ?? []).map(s => ({ name: s.name, floor: s.floor ?? '', fav: !!s.fav, items: [] as { id: string; name: string; kind: string }[] }));
   const byItem = new Map<string, number>(), byRoom = new Map<string, number>();
@@ -77,7 +80,33 @@ const spacesFor = (can: (it: CatItem) => boolean) => {
     steps: m.do ? m.do.flatMap(d => all.filter(it => d.kinds.includes(it.kind) && (!d.name || it.name.includes(d.name)) && (!d.floor || floorOf(it) === d.floor)).map(it => ({ it, action: d.action })))
       : (m.scenes ?? []).map(n => ({ it: scenes.find(s => s.name.trim() === n.trim()), action: 'run' })) }))
     .filter(m => m.steps.length && m.steps.every(s => s.it && can(s.it))).map(m => ({ ...m, steps: m.steps.map(s => ({ id: s.it!.id, action: s.action })) }));
-  return { spaces: out.filter(s => s.items.length), moments };
+  return { spaces: withEmpty ? out : out.filter(s => s.items.length), moments };
+};
+type Sp = { name: string; floor?: string; fav?: boolean; rooms?: string[]; items?: string[] };
+const houseEdit = (op: string, b: Record<string, unknown>): void => {
+  const spaces: Sp[] = JSON.parse(readFileSync(existsSync(houseFile) ? houseFile : join(root, 'config', 'spaces.json'), 'utf8')).spaces ?? [];
+  const name = String(b.name ?? '').trim().slice(0, 30), floor = String(b.floor ?? '').trim().slice(0, 30);
+  const sp = op === 'add' ? undefined : spaces.find(s => s.name === String(b.space ?? ''));
+  if (op !== 'add' && !sp) throw new Error('המרחב לא נמצא');
+  const free = () => { if (!name) throw new Error('חסר שם'); if (spaces.some(s => s.name === name && s !== sp)) throw new Error('כבר יש מרחב בשם הזה'); };
+  switch (op) {
+    case 'rename': free(); sp!.name = name; break;
+    case 'floor': if (!floor) throw new Error('חסרה קומה'); sp!.floor = floor; break;
+    case 'add': free(); if (!floor) throw new Error('חסרה קומה'); spaces.push({ name, floor, items: [] }); break;
+    case 'remove':
+      if (spacesFor(() => true, true).spaces.find(s => s.name === sp!.name)?.items.length) throw new Error('אפשר למחוק רק מרחב ריק');
+      spaces.splice(spaces.indexOf(sp!), 1); break;
+    case 'move': {
+      const item = String(b.item ?? '').trim();
+      if (!catalog().some(i => i.name.trim() === item)) throw new Error('הפריט לא נמצא');
+      for (const s of spaces) if (s.items) s.items = s.items.filter(n => n.trim() !== item);
+      (sp!.items ??= []).push(item); break;
+    }
+    default: throw new Error('פעולה לא מוכרת');
+  }
+  writeFileSync(houseFile + '.tmp', JSON.stringify({ version: 1, spaces }, null, 2));
+  renameSync(houseFile + '.tmp', houseFile);
+  ctx.log('info', 'hub', `מבנה הבית עודכן · ${{ rename: 'שינוי שם', floor: 'שינוי קומה', add: 'מרחב חדש', remove: 'מחיקת מרחב', move: 'העברת פריט' }[op]}: ${String(b.item ?? b.space ?? name)}`);
 };
 const inventory = new Inventory(dataDir, secretsPath, devices);
 inventory.overlay(devices);
@@ -98,6 +127,7 @@ const { broadcast, online } = startServer({
   shabbat: () => shabbat,
   activity,
   spaces: spacesFor,
+  house: { get: () => spacesFor(() => true, true).spaces, edit: houseEdit },
   setup: {
     // Entered by the user on the hub PC. Tested against the controller first; saved locally only on success.
     vitrea: async (user, password) => {
