@@ -299,7 +299,7 @@ main { padding:0 16px; max-width:1180px; }
 .boilers { display:grid; gap:10px; margin-top:14px; }
 .boilers:empty { display:none; }
 .boil { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding:14px; border-radius:18px; border:1px solid var(--line); background:var(--walnut); }
-.boil .bh { display:flex; align-items:center; gap:12px; min-width:0; }
+.boil .bh { display:flex; align-items:center; gap:12px; min-width:0; flex:1; min-height:44px; padding:0; border:0; background:none; font:inherit; color:inherit; text-align:start; cursor:pointer; }
 .boil .bh svg { flex:none; width:26px; height:26px; color:var(--mute); }
 .boil .bh b { display:block; font-size:16px; font-weight:600; color:var(--linen); }
 .boil .bh span { font-size:13.5px; color:var(--mute); }
@@ -308,6 +308,21 @@ main { padding:0 16px; max-width:1180px; }
 .boil.on { border-color:var(--hair); background:linear-gradient(160deg, rgba(244,201,138,.30), rgba(244,201,138,.10)); }
 .boil.on .bh svg, .boil.on .bh span { color:var(--candle); } .boil.on .bh b { color:var(--ivory); }
 .boil.na { opacity:.5; } .boil.pend { opacity:.55; }
+.dialw { position:relative; width:min(280px, 74vw); margin:14px auto 4px; }
+.dialw svg { display:block; width:100%; touch-action:none; cursor:grab; outline:none; }
+.dialw .dt { fill:none; stroke:rgba(196,162,101,.18); stroke-width:18; }
+.dialw .dm line { stroke:var(--mute); stroke-width:1.5; stroke-linecap:round; opacity:.6; }
+.dialw .da { fill:none; stroke:var(--brass); stroke-width:18; stroke-linecap:round; }
+.dialw .dk { fill:var(--ivory); stroke:var(--brass); stroke-width:3; }
+.dialw svg:focus-visible .dk { stroke:var(--candle); stroke-width:5; }
+.dialw.on .da { stroke:var(--candle); }
+.dialw .dc { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; pointer-events:none; }
+.dialw .dc b { font-family:var(--latin); font-size:64px; font-weight:500; line-height:1; color:var(--ivory); }
+.dialw .dc span { font-size:15px; color:var(--stone); margin-top:2px; }
+.dialw .dc em { font-style:normal; font-size:13.5px; color:var(--brass-hi); margin-top:8px; }
+.dhint { text-align:center; font-size:13.5px; color:var(--mute); margin:6px 0 14px; }
+.dbtns { display:flex; gap:10px; justify-content:center; padding-bottom:8px; }
+.dbtns .pbtn { min-height:48px; min-width:120px; font-size:16px; }
 main h2 { display:flex; justify-content:space-between; align-items:baseline; gap:10px; font-size:18px; margin:26px 2px 12px; }
 main h2 small { font-family:var(--sans); font-size:12.5px; color:var(--mute); font-weight:400; }
 
