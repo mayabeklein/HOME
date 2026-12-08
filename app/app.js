@@ -646,7 +646,7 @@ function applyRole() {
   // the nav rail carries only everyday tabs + the admin gate; the management screens
   // (setup/net/log/auto) live inside the admin console and are reached from it.
   const hide = { media: !ME.media, admin: !ME.admin };
-  const adminOnly = ['admin', 'setup', 'net', 'log', 'auto'];
+  const adminOnly = ADMIN_SUB;
   document.querySelectorAll('#tabs button[data-tab]').forEach(b => { b.hidden = !!hide[b.dataset.tab]; });
   if (hide[tab] || (!ME.admin && adminOnly.includes(tab))) showTab('home');
   $('asbar').hidden = !AS;
@@ -1124,7 +1124,7 @@ $('auto').addEventListener('submit', async e => {
 async function start() {
   await loadMe();
   setInterval(loadMe, 60000);      // keeps the Shabbat notice and the person's rights up to date
-  showTab(['home', 'spaces', 'media', 'admin', 'auto', 'net', 'log', 'setup'].includes(tab) ? tab : 'home');
+  showTab(['home', 'spaces', 'media', ...ADMIN_SUB].includes(tab) ? tab : 'home');
   if (ME.paired) connect();
 }
 start();
