@@ -46,3 +46,31 @@
 ## אזהרת אבטחה (חשוב)
 - **11502 מאפשר לכל מכשיר ברשת הביתית לשלוט בכל הבית בלי סיסמה.** גם 11501 חושף הגדרות בלי אימות.
 - אורח ב-Wi-Fi, או כל מכשיר פרוץ ברשת, יכול לכבות/להדליק הכל. שווה בהמשך לחסום את הבקר ברמת הראוטר כך שרק השרת שלנו (והטלפונים) יגיעו אליו.
+
+## Admin channel (TCP 11501) as the hub's live-state source — stage 1, read only (2026-12-09)
+
+`hub/src/adapters/vitrea-admin.ts`. Used when the device has `adminPort` in `config/home.json` and the
+local file `config/vitrea-admin-pass.txt` exists; the hub then stops logging in to 11503 on its own.
+
+- Frame `56 54 55 3E|3C`, opcode, 2-byte length, msgId, payload, checksum. Replies are matched by msgId.
+- The file can send only: login `0x01`, room list `0x1d`, room `0x1a`, node list `0x24`,
+  key parameters `0x2b [node, key]`, key status `0x29 [node, key]`. No write opcode exists in it.
+- Key parameters reply: `[node, key, class (255 = in use), category, room, 7 bytes, nameLen, name UTF-16LE]`.
+- Key status reply: `[node, key, status letter, ratio, timerHi, timerLo, line quality, ackNeeded]`.
+  Line quality `255` = no radio contact; the app shows such a key as "אין קשר למתג" instead of its stale state.
+- Admin key numbers start at 0 and include unused slots (on 8-slot switches the odd slots are the loads).
+  Entity ids keep the app-channel numbering: index among the node's keys that are in use.
+  A node is followed only if its key names equal the stored map, key by key.
+- All used keys are read every 3 s (about 2 ms per read), which also keeps the session alive.
+  A rejected login is never retried until the password file changes. ~30 s between sessions.
+- `data/vitrea-admin.pause` (any content): the hub releases the channel for the backup / restore tools.
+
+Not in this stage: commands (the app answers that it only shows state), scenarios, rebuilding an existing map.
+
+### Stage 2 (2026-12-09): on / off for plain lights
+
+One control opcode was added to the admin reader: SetKeyStatus `0x28 [node, key, 'O' | 'F', ratio, timerHi, timerLo]`.
+The adapter uses it only for keys of kind light that are not dimmable, only for `on` / `off`, and refuses a key
+whose switch has no radio contact. The key is read back 0.5 s later. Dimmers, blinds, boilers, heaters and
+scenarios still answer "not checked yet" until each was verified on the real house.
+Verified live on node 25 (guest toilet), seen by Maya.

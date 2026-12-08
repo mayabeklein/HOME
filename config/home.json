@@ -73,6 +73,7 @@
       "type": "vitrea",
       "ip": "10.0.0.136",
       "port": 11503,
+      "adminPort": 11501,
       "group": "smart",
       "critical": true
     },
