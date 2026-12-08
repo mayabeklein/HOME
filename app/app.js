@@ -171,7 +171,7 @@ const inGroup = k => LAY.spaces.flatMap(s => s.items.filter(GROUPS[k].f).map(it 
 const hasKind = f => LAY.spaces.some(s => s.items.some(f));
 const vitreaOk = () => S.entities.get('vitrea')?.state?.status === 'connected';
 // favourite spaces are personal: kept on this device; until chosen, the house's suggestion
-function favNames() { try { const f = JSON.parse(localStorage.getItem('klein_fav') || 'null'); if (Array.isArray(f)) return f; } catch { /* ignore */ } const own = ME.admin ? [] : LAY.spaces.filter(s => s.floor === 'קומת חדרים');   // a child's own floor comes first
+function favNames() { try { const f = JSON.parse(localStorage.getItem('klein_fav') || 'null'); if (Array.isArray(f)) return f; } catch { /* ignore */ } const own = ME.admin ? [] : LAY.spaces.filter(s => s.floor === 'קומה שנייה');   // a child's own floor comes first
   return [...own, ...LAY.spaces.filter(s => s.fav && !own.includes(s))].map(s => s.name); }
 function toggleFav(name) { const f = favNames(); localStorage.setItem('klein_fav', JSON.stringify(f.includes(name) ? f.filter(n => n !== name) : [...f, name])); render(); }
 
