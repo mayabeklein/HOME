@@ -145,7 +145,7 @@ export class VitreaAdapter implements Adapter {
   lastLogin = 0;
   // Admin channel (11501), read only: live state without the app user. See vitrea-admin.ts.
   reader: VtuReader | null = null;
-  adminIndex = new Map<string, number>();   // "node:adminKey" -> key index used in entity ids
+  adminIndex = new Map<string, { node: number; key: number }>();   // "node:adminKey" on the controller -> node and key index used in entity ids
   adminInfo = { status: '', error: '', silent: 0 };
   noLink = new Set<string>();               // entity ids whose switch the controller cannot hear
 
@@ -202,21 +202,25 @@ export class VitreaAdapter implements Adapter {
       // A node is followed only when the controller and the map agree on it, key by key: a wrong match would show one lamp's state on another.
       if (!node && !ks.some(k => usableKey({ cls: 255, category: k.category, name: k.name }))) continue;   // a switch with factory key names only: nothing to show
       if (!node || node.keys.length !== ks.length || node.keys.some((k, i) => clean(k.name) !== clean(ks[i].name))) { skipped++; continue; }
-      ks.forEach((k, i) => this.adminIndex.set(`${id}:${k.akey}`, i));
+      // A switch that was replaced on the wall: the names stay on the old node, the live keys are on the new one (same model, same slots).
+      const now = this.d.replaced?.[String(id)];
+      if (now !== undefined && !ks.every(k => keys.some(x => x.node === now && x.akey === k.akey))) { skipped++; continue; }
+      ks.forEach((k, i) => this.adminIndex.set(`${now ?? id}:${k.akey}`, { node: id, key: i }));
     }
     ctx.log(skipped ? 'warn' : 'info', 'vitrea', `ערוץ הניהול: ${this.adminIndex.size} מקשים במעקב${skipped ? ` · ${skipped} מתגים לא תואמים למפה ולא מוצגים` : ''}`);
   }
 
   adminStatus(s: AdminStatus): void {
-    const key = this.adminIndex.get(`${s.node}:${s.akey}`);
-    if (key === undefined) return;
-    const { k } = this.info(s.node, key);
+    const at = this.adminIndex.get(`${s.node}:${s.akey}`);
+    if (!at) return;
+    const { node, key } = at;
+    const { k } = this.info(node, key);
     if (!k || !this.usable(k)) return;
-    const id = this.keyId(s.node, key);
+    const id = this.keyId(node, key);
     // No radio contact: the controller's stored state is stale, so show "no contact" instead of a guess.
     if (s.quality === NO_LINK) this.noLink.add(id); else this.noLink.delete(id);
     if (s.quality === NO_LINK) this.ctx!.update(id, { online: false, state: { on: false, moving: false, noLink: true } });
-    else { this.setKey(s.node, key, s.status, s.ratio); this.ctx!.update(id, { state: { noLink: false } }); }
+    else { this.setKey(node, key, s.status, s.ratio); this.ctx!.update(id, { state: { noLink: false } }); }
   }
 
   // Stage 2: on / off for plain lights only. Dimmers, blinds, boilers and scenarios wait until each was checked on the real house.
@@ -228,10 +232,10 @@ export class VitreaAdapter implements Adapter {
     if (!k || !this.usable(k)) return { ok: false, error: 'מפסק לא קיים' };
     if (cat.kind !== 'light' || cat.dimmable) return { ok: false, error: 'הפריט הזה עוד לא נבדק מהאפליקציה. בינתיים מהמפסק בקיר.' };
     if (action !== 'on' && action !== 'off') return { ok: false, error: 'פעולה לא מוכרת' };
-    const akey = [...this.adminIndex].find(([id, i]) => i === key && id.startsWith(`${node}:`))?.[0].split(':')[1];
-    if (akey === undefined) return { ok: false, error: 'המתג הזה לא במעקב' };
+    const where = [...this.adminIndex].find(([, v]) => v.node === node && v.key === key)?.[0].split(':').map(Number);
+    if (!where) return { ok: false, error: 'המתג הזה לא במעקב' };
     if (this.noLink.has(entity)) return { ok: false, error: 'לבקר אין קשר עם המתג הזה' };
-    return this.reader!.setKey(node, Number(akey), action === 'on');
+    return this.reader!.setKey(where[0], where[1], action === 'on');
   }
 
   adminDev(): void {

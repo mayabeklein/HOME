@@ -74,3 +74,13 @@ The adapter uses it only for keys of kind light that are not dimmable, only for 
 whose switch has no radio contact. The key is read back 0.5 s later. Dimmers, blinds, boilers, heaters and
 scenarios still answer "not checked yet" until each was verified on the real house.
 Verified live on node 25 (guest toilet), seen by Maya.
+
+### Replaced switches (2026-12-09)
+
+The four hex digits printed on a wall switch are the last two bytes of its serial in the controller's node table.
+When a switch was replaced on the wall, the controller can hold two records: the old node (names, no radio
+contact) and the new one (factory key names, alive). `replaced` on the Vitrea device in `config/home.json`
+maps old node -> new node; the hub then shows and commands the old node's names on the new node's keys
+(same model, same key slots). Nothing is changed on the controller. First case: parents' room, 33 -> 37,
+confirmed by pressing each key and watching the pushes.
+A second admin login while a session is open gets no answer (one admin session at a time).
