@@ -1,11 +1,12 @@
 import { Socket } from 'node:net';
 import { readFileSync, existsSync, statSync } from 'node:fs';
 
-// Vitrea VBox - admin channel on TCP 11501 ("VTU" framing), READ ONLY.
+// Vitrea VBox - admin channel on TCP 11501 ("VTU" framing): live state, and on/off for single keys.
 // Frame: 56 54 55 3E|3C, opcode, len hi, len lo (= payload + 2), msgId, payload..., checksum (sum & 0xFF).
 // This channel can also erase and rewrite the controller, so this file can send nothing but the
-// opcodes in ALLOWED: login and plain reads. No write opcode exists here.
-const OP = { ACK: 0x00, LOGIN: 0x01, ROOM: 0x1a, ROOMS: 0x1d, NODES: 0x24, KEY_STATUS: 0x29, KEY: 0x2b };
+// opcodes in ALLOWED (login and plain reads) and the single control opcode SET_KEY (a key on or off).
+// Nothing that changes the controller's configuration exists here.
+const OP = { ACK: 0x00, LOGIN: 0x01, ROOM: 0x1a, ROOMS: 0x1d, NODES: 0x24, SET_KEY: 0x28, KEY_STATUS: 0x29, KEY: 0x2b };
 const ALLOWED = new Set([OP.LOGIN, OP.ROOM, OP.ROOMS, OP.NODES, OP.KEY_STATUS, OP.KEY]);
 const MAX_KEYS = 16;
 const NO_LINK = 255;          // line quality when the controller has no radio contact with the switch
@@ -73,8 +74,8 @@ class VtuClient {
   }
 
   // One request at a time. Resolves null on timeout or when the socket closed.
-  request(op: number, payload: number[] = [], ms = 4000): Promise<Frame | null> {
-    if (!ALLOWED.has(op)) return Promise.reject(new Error(`opcode 0x${op.toString(16)} is not allowed on the admin channel`));
+  request(op: number, payload: number[] = [], ms = 4000, control = false): Promise<Frame | null> {
+    if (!ALLOWED.has(op) && !(control && op === OP.SET_KEY)) return Promise.reject(new Error(`opcode 0x${op.toString(16)} is not allowed on the admin channel`));
     const p = this.chain.then(() => new Promise<Frame | null>(resolve => {
       if (this.closed) return resolve(null);
       this.id = (this.id % 255) + 1;
@@ -107,6 +108,17 @@ export class VtuReader {
 
   start(): void { void this.loop(); }
   stop(): void { this.stopped = true; this.client?.sock.destroy(); }
+
+  // Switches one key on or off (status letter 'O' / 'F'), then reads it back. Only from the adapter's command().
+  async setKey(node: number, akey: number, on: boolean, ratio = 0): Promise<{ ok: boolean; error?: string }> {
+    const c = this.client;
+    if (!c || c.closed || !this.keys.some(k => k.used && k.node === node && k.akey === akey)) return { ok: false, error: 'הבקר לא מחובר כרגע' };
+    const r = await c.request(OP.SET_KEY, [node & 0xff, akey & 0xff, on ? 0x4f : 0x46, ratio & 0xff, 0, 0], 4000, true);
+    if (!r) return { ok: false, error: 'הבקר לא ענה' };
+    if (!isAck(r)) return { ok: false, error: `הבקר דחה את הפקודה (קוד ${r.data[0]})` };
+    setTimeout(() => void c.request(OP.KEY_STATUS, [node, akey], 3000).then(s => { const p = s?.op === OP.KEY_STATUS ? parseStatus(s.data) : null; if (p) this.ev.onStatus(p); }).catch(() => {}), 500);
+    return { ok: true };
+  }
 
   async loop(): Promise<void> {
     let first = true;
