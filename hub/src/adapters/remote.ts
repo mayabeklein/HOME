@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Adapter, HubContext } from '../types.ts';
 import { every, errMsg } from '../core/net.ts';
-import { gateway, call, mappings, add } from '../core/upnp.ts';
+import { gateway, call, mappings, add, remove } from '../core/upnp.ts';
 import { qr } from '../core/qr.ts';
 
 // Access from outside the house. The KLEIN tunnel (WireGuard) listens on this PC; the router must pass one
@@ -36,6 +36,8 @@ export class RemoteAdapter implements Adapter {
         st.publicIp = (await call(gw, 'GetExternalIPAddress')).NewExternalIPAddress;
         const cur = (await mappings(gw)).find(m => m.NewProtocol === 'UDP' && Number(m.NewExternalPort) === port);
         if (!cur || cur.NewInternalClient !== lanIp || Number(cur.NewInternalPort) !== port) {
+          // the router will not move a port that still points at another machine (e.g. the old hub PC): free it first
+          if (cur) await remove(gw, 'UDP', port).catch(() => {});
           await add(gw, 'UDP', port, lanIp, port, 'KLEIN home tunnel');
           ctx.log('info', 'remote', `הפורט של המנהרה נפתח מחדש בראוטר (UDP ${port} אל ${lanIp})`);
         }

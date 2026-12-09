@@ -1,13 +1,9 @@
 import { createSocket } from 'node:dgram';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import type { Adapter, DeviceConfig, HubContext } from '../types.ts';
-import { every } from '../core/net.ts';
-
-const run = promisify(execFile);
+import { every, arpTable } from '../core/net.ts';
 
 // Finds every device on 10.0.0.0/24 and alerts when an unknown one appears.
-// Touches each address with one empty UDP packet (so Windows learns its MAC), then reads the ARP table.
+// Touches each address with one empty UDP packet (so the OS learns its MAC), then reads the ARP table.
 export class LanScanAdapter implements Adapter {
   name = 'lanscan';
   devices: DeviceConfig[];
@@ -22,12 +18,8 @@ export class LanScanAdapter implements Adapter {
     this.stopFn = every(5 * 60 * 1000, async () => {
       await this.wake();
       await new Promise(r => setTimeout(r, 3000));
-      const { stdout } = await run('arp', ['-a'], { windowsHide: true });
       const hosts: { ip: string; mac: string }[] = [];
-      for (const line of stdout.split(/\r?\n/)) {
-        const m = line.match(/^\s*(10\.0\.0\.\d+)\s+([0-9a-f]{2}(?:-[0-9a-f]{2}){5})\s+dynamic/i);
-        if (m) hosts.push({ ip: m[1], mac: m[2].toLowerCase().replace(/-/g, ':') });
-      }
+      for (const [ip, mac] of await arpTable()) if (/^10\.0\.0\.\d+$/.test(ip)) hosts.push({ ip, mac });
       const baseline = ctx.hostCount() === 0;   // first scan ever: everything present now is "known"
       // Devices that sleep (printer, phones) are missing from the first scan, so the first 24 hours are a quiet learning period.
       const since = ctx.hostsSince();
