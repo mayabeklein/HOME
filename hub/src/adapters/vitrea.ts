@@ -225,7 +225,7 @@ export class VitreaAdapter implements Adapter {
     const id = this.keyId(node, key);
     // No radio contact: the controller's stored state is stale, so show "no contact" instead of a guess.
     if (s.quality === NO_LINK) this.noLink.add(id); else this.noLink.delete(id);
-    if (s.quality === NO_LINK) this.ctx!.update(id, { online: false, state: { on: false, moving: false, noLink: true } });
+    if (s.quality === NO_LINK) { this.known.add(id); this.ctx!.update(id, { online: false, state: { on: false, moving: false, noLink: true, unknown: false } }); }
     else {
       this.setKey(node, key, s.status, s.ratio);
       // A boiler counts its timer down in seconds; the app shows whole minutes left.
@@ -462,13 +462,14 @@ export class VitreaAdapter implements Adapter {
   }
 
   noScenes = false;
+  known = new Set<string>();   // switches the controller has reported since the hub started
   toldLayout = '';
   publish(): void {
     for (const it of mapCatalog(this.map!)) {
       if (it.kind === 'scene' && this.noScenes) continue;
       this.ctx!.update(it.id, it.kind === 'scene'
         ? { device: 'vitrea', kind: 'scene', group: 'scenes', online: true, room: it.room, name: it.name, state: {} }
-        : { device: 'vitrea', kind: it.kind, group: 'lights', online: true, room: it.room, name: it.name, state: { dimmable: it.dimmable } });
+        : { device: 'vitrea', kind: it.kind, group: 'lights', online: true, room: it.room, name: it.name, state: this.known.has(it.id) ? { dimmable: it.dimmable } : { dimmable: it.dimmable, unknown: true } });   // 'unknown' until the controller reports it, so a restart does not read as switched off
     }
   }
 
@@ -478,9 +479,11 @@ export class VitreaAdapter implements Adapter {
     const id = this.keyId(node, key);
     if (cat.kind === 'blind') {
       // Moving: status ON with ratio 0. At rest: status OFF with the position (0 closed .. 100 open).
-      this.ctx!.update(id, { online: true, state: status === ON ? { moving: true } : { moving: false, position: ratio } });
+      this.known.add(id);
+      this.ctx!.update(id, { online: true, state: status === ON ? { moving: true, unknown: false } : { moving: false, position: ratio, unknown: false } });
     } else {
-      this.ctx!.update(id, { online: true, state: { on: status === ON, level: cat.dimmable ? ratio : undefined } });
+      this.known.add(id);
+      this.ctx!.update(id, { online: true, state: { on: status === ON, level: cat.dimmable ? ratio : undefined, unknown: false } });
     }
   }
 
