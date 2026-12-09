@@ -154,6 +154,12 @@ function printerCard(e) {
 }
 
 // ---------- the house by spaces: home, spaces, moments, quick command ----------
+// appearance: dark (the original), light, or as the device is set; per device (app/theme.js)
+const LOOKS = [['dark', 'כהה', 'moon'], ['light', 'בהיר', 'sun'], ['auto', 'לפי המכשיר', 'system']];
+function lookPick() {
+  const cur = window.kleinTheme ? kleinTheme.get() : 'auto';
+  return `<div class="seg" role="radiogroup" aria-label="מראה">${LOOKS.map(([k, n, i]) => `<button type="button" role="radio" aria-checked="${k === cur}" class="${k === cur ? 'on' : ''}" data-look="${k}">${ic(i)}${n}</button>`).join('')}</div>`;
+}
 function greeting() { const h = new Date().getHours(); return h < 5 ? 'לילה טוב' : h < 12 ? 'בוקר טוב' : h < 17 ? 'צהריים טובים' : h < 21 ? 'ערב טוב' : 'לילה טוב'; }
 // The layout (which switch belongs to which space, and the moments) comes from the hub, already cut to what this person may see.
 let LAY = { spaces: [], moments: [] };
@@ -335,7 +341,7 @@ function renderSheet() {
     el.innerHTML = head(p ? esc(p.name) : 'מחשב הבית', ME.admin ? 'ניהול הבית' : '')
       + (ME.admin
         ? `<button type="button" class="srow go" data-go="admin">${ic('admin')}<div class="rn"><b>מרכז הניהול</b><span>בני הבית, המשתמשים, המערכת, אוטומציות ויומן</span></div></button>`
-        : '<p class="none">כוכב בראש כל מרחב מוסיף אותו ל"מרחבים שלי" במסך הבית.</p>'
+        : '<div class="sec">מראה</div>' + lookPick() + '<p class="none">כוכב בראש כל מרחב מוסיף אותו ל"מרחבים שלי" במסך הבית.</p>'
           + (ME.told ? `<p class="none told">מה ההורים רואים: מתי האפליקציה פתוחה ומה הופעל ממנה${ME.told.presence ? ', והאם הנייד מחובר לרשת של הבית' : ''}${ME.told.reports ? ', וגם סוללה ומיקום שהנייד הזה שולח' : ''}. שום דבר אחר בנייד לא נראה.</p>` : ''));
   }
   el.scrollTop = top;
@@ -376,6 +382,7 @@ document.addEventListener('click', e => {
   if (t('#ask')) return openSheet('ask');
   if (t('#bell')) return openSheet('alerts');
   if (t('#meb')) return ME.admin ? showTab('admin') : openSheet('me');   // a parent goes straight to the console; a child sees what is shared
+  if (b = t('[data-look]')) { kleinTheme.set(b.dataset.look); renderSheet(); return render(); }
   if (b = t('[data-go]')) { closeSheet(); return showTab(b.dataset.go); }
   if (b = t('[data-fav]')) { toggleFav(b.dataset.fav); return renderSheet(); }
   if (b = t('[data-pw]')) { const s = LAY.spaces.find(x => x.name === b.dataset.pw); return turnOff(s.items.filter(isOn), `${s.name}: הכול כובה`); }
@@ -569,7 +576,7 @@ function renderAdmin() {
     <div class="meta">KLEIN הוא המקור הרשמי היחיד של הבית — כל המכשירים, ההרשאות וההגדרות יושבים כאן, ללא תלות ביצרן או במתקין.</div>
     <div class="meta small">גיבוי מלא של הגדרות התאורה נשמר מקומית במחשב הבית; עותק "ידוע-טוב" נשמר בריפו.</div>
   </div>`;
-  hub.innerHTML = strip + `<h2>ניהול הבית</h2>` + cards + `<h2>המערכת שלנו</h2>` + sot;
+  hub.innerHTML = strip + `<h2>ניהול הבית</h2>` + cards + `<h2>מראה <small>בכל מכשיר בנפרד</small></h2>` + lookPick() + `<h2>המערכת שלנו</h2>` + sot;
 }
 
 function renderSetup() {
