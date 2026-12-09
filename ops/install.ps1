@@ -29,8 +29,13 @@ if (-not (Test-Path "$dst\config\secrets.local.json")) {
 }
 
 # --- hub task: hidden PowerShell running ops\run-hub.ps1 (which restarts the hub if it exits) ---
-Stop-ScheduledTask -TaskName 'HomeHub' -ErrorAction SilentlyContinue
+# Once ops\boot-setup.ps1 has run (as admin), both tasks run from boot without sign-in ("S4U").
+# Re-registering them here, without admin, would turn that back into "only while signed in", so then they are
+# left alone: stopping node is enough, ops\run-hub.ps1 starts the new code 10 seconds later.
+$fromBoot = (Get-ScheduledTask -TaskName 'HomeHub' -ErrorAction SilentlyContinue).Principal.LogonType -eq 'S4U'
+if (-not $fromBoot) { Stop-ScheduledTask -TaskName 'HomeHub' -ErrorAction SilentlyContinue }
 Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -like '*main.ts*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+if (-not $fromBoot) {
 $act = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$dst\ops\run-hub.ps1`"" -WorkingDirectory $dst
 $trg = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
 $set = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable `
@@ -42,6 +47,8 @@ $bact = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile 
 $btrg = New-ScheduledTaskTrigger -Daily -At 03:30
 $bset = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable
 Register-ScheduledTask -TaskName 'HomeHub-Backup' -Action $bact -Trigger $btrg -Settings $bset -Description 'Nightly backup of the home hub database and config (keeps 14)' -Force | Out-Null
+Write-Host 'The hub runs only while someone is signed in. To run it from boot: ops\boot-setup.ps1 (asks for admin).'
+}
 
 # --- power: the hub must stay awake on AC ---
 if (-not $NoPower) {
@@ -51,5 +58,5 @@ if (-not $NoPower) {
   powercfg /setactive SCHEME_CURRENT
 }
 
-Start-ScheduledTask -TaskName 'HomeHub'
+if (-not $fromBoot) { Start-ScheduledTask -TaskName 'HomeHub' }
 Write-Host 'Done. Open http://127.0.0.1:8787'
