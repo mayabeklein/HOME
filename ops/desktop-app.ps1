@@ -35,19 +35,25 @@ foreach ($img in $images) { $w.Write($img) }
 $w.Flush()
 [System.IO.File]::WriteAllBytes($ico, $out.ToArray())
 
-# ---- desktop shortcut ----
+# ---- shortcuts: desktop and Start (from Start it can also be pinned to the taskbar) ----
+# the icon is kept next to the installed hub, so the shortcut does not depend on this repo folder
+$hub = Join-Path $env:USERPROFILE 'HomeHub\app'
+if (Test-Path $hub) { Copy-Item $ico $hub -Force; $ico = Join-Path $hub 'klein.ico' }
 $edge = @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $edge) { throw 'Microsoft Edge was not found on this PC' }
 $profile = Join-Path $env:LOCALAPPDATA 'KLEIN\desktop-app'
 New-Item -ItemType Directory -Force $profile | Out-Null
-$lnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'KLEIN.lnk'
 $sh = New-Object -ComObject WScript.Shell
-$sc = $sh.CreateShortcut($lnk)
-$sc.TargetPath = $edge
-$sc.Arguments = "--app=http://127.0.0.1:8787/ --user-data-dir=`"$profile`" --no-first-run --no-default-browser-check --window-size=1280,860"
-$sc.IconLocation = "$ico,0"
-$sc.Description = 'KLEIN'
-$sc.WorkingDirectory = $root
-$sc.Save()
+$places = @([Environment]::GetFolderPath('Desktop'), (Join-Path ([Environment]::GetFolderPath('StartMenu')) 'Programs'))
+foreach ($dir in $places) {
+  $lnk = Join-Path $dir 'KLEIN.lnk'
+  $sc = $sh.CreateShortcut($lnk)
+  $sc.TargetPath = $edge
+  $sc.Arguments = "--app=http://127.0.0.1:8787/ --user-data-dir=`"$profile`" --no-first-run --no-default-browser-check --window-size=1280,860"
+  $sc.IconLocation = "$ico,0"
+  $sc.Description = 'KLEIN'
+  $sc.WorkingDirectory = Split-Path $ico
+  $sc.Save()
+  "shortcut: $lnk"
+}
 "icon: $ico"
-"shortcut: $lnk"
