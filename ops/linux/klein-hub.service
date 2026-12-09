@@ -1,0 +1,16 @@
+[Unit]
+Description=KLEIN home hub
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=klein
+WorkingDirectory=/home/klein/HomeHub
+ExecStart=/opt/node/bin/node --disable-warning=ExperimentalWarning hub/src/main.ts
+Restart=always
+RestartSec=10
+UMask=0077
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

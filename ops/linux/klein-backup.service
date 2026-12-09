@@ -1,0 +1,7 @@
+[Unit]
+Description=KLEIN nightly backup
+
+[Service]
+Type=oneshot
+User=klein
+ExecStart=/home/klein/HomeHub/ops/backup.sh
