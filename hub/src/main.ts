@@ -50,7 +50,7 @@ const catalog = () => {
   const live = state.list().filter(e => e.id.startsWith('vitrea.')).map(e => ({ id: e.id, name: e.name, kind: e.kind, room: e.room ?? 'ללא חדר' }));
   if (live.length) return live;
   const f = join(dataDir, 'vitrea-map.json');
-  return existsSync(f) ? mapCatalog(JSON.parse(readFileSync(f, 'utf8'))) : [];
+  return existsSync(f) ? mapCatalog(JSON.parse(readFileSync(f, 'utf8')), devices.find(d => d.type === 'vitrea')?.names) : [];
 };
 const family = new Family(dataDir, catalog);
 
@@ -230,9 +230,21 @@ const shabbat = new Shabbat(dataDir, place, {
   run: (e, a, v, who) => runCommand(e, a, v, who, true),
   log: (level, msg) => ctx.log(level as 'info' | 'warn' | 'error', 'shabbat', msg),
 });
+// The timetable may also carry out a whole moment ("כיבוי מזגנים" = every AC in the house): its steps are worked out
+// again at the hour, so an item added later is included.
+const MOMENT = 'moment:';
+const momentNamed = (name: string) => spacesFor(() => true).moments.find(m => m.name === name);
+const runScheduled = async (entity: string, action: string, value: number | undefined, who: string) => {
+  if (!entity.startsWith(MOMENT)) return runCommand(entity, action, value, who);
+  const m = momentNamed(entity.slice(MOMENT.length));
+  if (!m) return { ok: false, error: 'הרגע לא נמצא' };
+  let failed = 0;
+  for (const st of m.steps) if (!(await runCommand(st.id, st.action, undefined, who)).ok) failed++;
+  return failed ? { ok: false, error: `${failed} מתוך ${m.steps.length} לא בוצעו` } : { ok: true };
+};
 const schedules = new Schedules(dataDir, place, {
-  targets,
-  run: runCommand,
+  targets: () => [...targets(), ...spacesFor(() => true).moments.map(m => ({ id: MOMENT + m.name, name: m.name, room: 'כל הבית', kind: 'moment' }))],
+  run: runScheduled,
   paused: () => !!shabbat.active(),
   isOn: id => { const st = state.entities.get(id)?.state as Record<string, unknown> | undefined; return st ? (id.startsWith('vitrea.') ? !!st.on : st.power === 'on') : undefined; },
   log: (level, msg) => ctx.log(level as 'info' | 'warn' | 'error', 'schedule', msg),

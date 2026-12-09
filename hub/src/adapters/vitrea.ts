@@ -9,6 +9,8 @@ import { VtuReader, NO_LINK, type AdminKey, type AdminRoom, type AdminStatus } f
 // Frame: 56 54 50 3E|3C, opcode, len(=payload+2), msgId, payload..., checksum (sum of previous bytes & 0xFF).
 // Framing and login verified live 6.12.2026. Command layouts from codecrumb/vitrea-ha (reverse-engineered
 // from the Android app com.vitrea.v7), cross-checked with bdsoha/vitrea-client.
+type BlindMove = { open: boolean; close: boolean; since: number; from: number; pos: number; closeEnded: number; last?: { open?: string; close?: string }; pending?: ReturnType<typeof setTimeout>; safety?: ReturnType<typeof setTimeout> };
+
 const OP = {
   ACK: 0x00, LOGIN: 0x01, LOGOUT: 0x02, KEEPALIVE: 0x03, VERSION: 0x04, SUPER: 0x05,
   ROOMS: 0x14, ROOM: 0x15, NODES: 0x1e, NODE: 0x1f, KEY: 0x28,
@@ -39,7 +41,7 @@ const usableKey = (k: { cls: number; category: number; name: string }) =>
 
 // Everything the house map offers (keys + scenarios), with the ids the app uses.
 // Also used by the family/permissions screen, so it works while the controller is disconnected.
-export function mapCatalog(map: { rooms: { id: number; name: string }[]; nodes: { id: number; room: number | null; keys: { key: number; name: string; category: number; cls: number; room: number | null }[] }[]; scenes: { id: number; name: string }[] }): CatalogItem[] {
+export function mapCatalog(map: { rooms: { id: number; name: string }[]; nodes: { id: number; room: number | null; keys: { key: number; name: string; category: number; cls: number; room: number | null }[] }[]; scenes: { id: number; name: string }[] }, names: Record<string, string> = {}): CatalogItem[] {
   const out: CatalogItem[] = [];
   const roomName = new Map(map.rooms.map(r => [r.id, r.name]));
   for (const node of map.nodes) {
@@ -47,7 +49,7 @@ export function mapCatalog(map: { rooms: { id: number; name: string }[]; nodes: 
       if (!usableKey(k)) continue;
       const cat = CATEGORY[k.category] ?? { kind: 'switch' };
       const room = (k.room && roomName.get(k.room)) || (node.room !== null && roomName.get(node.room)) || 'ללא חדר';
-      out.push({ id: `vitrea.${node.id}.${k.key}`, kind: cat.kind, room, name: k.name || `מפסק ${node.id}/${k.key + 1}`, dimmable: !!cat.dimmable });
+      out.push({ id: `vitrea.${node.id}.${k.key}`, kind: cat.kind, room, name: names[`${node.id}.${k.key}`]?.trim() || k.name || `מפסק ${node.id}/${k.key + 1}`, dimmable: !!cat.dimmable });
     }
   }
   for (const s of map.scenes) out.push({ id: `vitrea.scene.${s.id}`, kind: 'scene', room: SCENES_ROOM, name: s.name || `תרחיש ${s.id}`, dimmable: false });
@@ -221,6 +223,12 @@ export class VitreaAdapter implements Adapter {
     if (!at) return;
     const { node, key } = at;
     const { k } = this.info(node, key);
+    // A blind's second relay ("Pair") drives it closed: the controller reports a close only on that key.
+    if (k && k.category === 3 && /Pair$/.test(k.name.trim())) {
+      const main = this.info(node, key - 1).k;
+      if (main && this.usable(main) && s.quality !== NO_LINK) this.blindRelay(node, key - 1, 'close', s.status, s.ratio);
+      return;
+    }
     if (!k || !this.usable(k)) return;
     const id = this.keyId(node, key);
     // No radio contact: the controller's stored state is stale, so show "no contact" instead of a guess.
@@ -465,7 +473,7 @@ export class VitreaAdapter implements Adapter {
   known = new Set<string>();   // switches the controller has reported since the hub started
   toldLayout = '';
   publish(): void {
-    for (const it of mapCatalog(this.map!)) {
+    for (const it of mapCatalog(this.map!, this.d.names)) {
       if (it.kind === 'scene' && this.noScenes) continue;
       this.ctx!.update(it.id, it.kind === 'scene'
         ? { device: 'vitrea', kind: 'scene', group: 'scenes', online: true, room: it.room, name: it.name, state: {} }
@@ -473,14 +481,68 @@ export class VitreaAdapter implements Adapter {
     }
   }
 
+  // Each blind has two relays: open (its own key) and close (the "Pair" key after it).
+  // Learned at the wall (2026-12-09), the controller re-reports the same values on every poll, so only changes count:
+  //  - the Pair key is ON exactly while the blind closes, and reports the final position when it stops;
+  //  - the main key goes ON when opening starts and OFF with the position when it ends, but it can also go ON about
+  //    a second before a close and stay ON after it. So a main ON counts as opening only if no close starts within
+  //    2 s and it is not the echo of a close that just ended.
+  // While moving, the app estimates the bar from 'since', 'from' and 'travelSec' (no position arrives mid-move).
+  blindMove = new Map<string, BlindMove>();
+  blindTravel = new Map<string, number>();   // seconds for a full run, learned from end-to-end moves
+  blindRelay(node: number, key: number, relay: 'open' | 'close', status: number, ratio: number): void {
+    const id = this.keyId(node, key);
+    let m = this.blindMove.get(id);
+    if (!m) { m = { open: false, close: false, since: 0, from: ratio, pos: ratio, closeEnded: 0 }; this.blindMove.set(id, m); }
+    const v = `${status} ${ratio}`, on = status === ON, now = Date.now();
+    const first = m.last?.[relay] === undefined;
+    if (!first && m.last![relay] === v) return;
+    m.last = { ...m.last, [relay]: v };
+    this.known.add(id);
+    if (first) {                                   // start-up: take the position, never infer a movement
+      if (!on) m.pos = ratio;
+      return this.blindPublish(id, m);
+    }
+    if (relay === 'close') {
+      if (on) { clearTimeout(m.pending); m.pending = undefined; if (!m.close) this.blindStart(id, m, now); m.close = true; m.open = false; }
+      else if (m.close) { m.closeEnded = now; m.close = m.open = false; m.pos = ratio; }
+      else if (!m.open && !m.pending) m.pos = ratio;   // at rest; mid-opening values are not positions
+    } else if (!on) {
+      clearTimeout(m.pending); m.pending = undefined;
+      m.open = false;
+      if (!m.close) m.pos = ratio;
+    } else if (!m.close && !m.open && !m.pending && now - m.closeEnded > 5000) {
+      m.pending = setTimeout(() => { m.pending = undefined; if (!m.close && !m.open) { this.blindStart(id, m, now); m.open = true; this.blindPublish(id, m); } }, 2000);
+      return;
+    } else return;
+    this.blindPublish(id, m);
+  }
+  blindStart(id: string, m: BlindMove, now: number): void {
+    m.since = now; m.from = m.pos;
+    clearTimeout(m.safety);
+    // Safety net: if no stop ever arrives, do not show "moving" forever.
+    m.safety = setTimeout(() => { if (m.open || m.close) { m.open = m.close = false; this.blindPublish(id, m); } }, 120_000);
+  }
+  blindPublish(id: string, m: BlindMove): void {
+    const moving = m.open || m.close;
+    if (!moving && m.since) {                      // a move just ended: learn how long a full run takes
+      clearTimeout(m.safety);
+      const secs = (Date.now() - m.since) / 1000;
+      if (Math.abs(m.pos - m.from) >= 95 && secs > 10 && secs < 120) this.blindTravel.set(id, Math.round(secs));
+      m.since = 0;
+    }
+    this.ctx!.update(id, { online: true, state: moving
+      ? { moving: true, direction: m.close ? 'close' : 'open', since: m.since, from: m.from, travelSec: this.blindTravel.get(id) ?? 40, unknown: false }
+      : { moving: false, direction: undefined, since: undefined, position: m.pos, unknown: false } });
+  }
+
   setKey(node: number, key: number, status: number, ratio: number): void {
     const { k, cat } = this.info(node, key);
     if (!k || !this.usable(k)) return;
     const id = this.keyId(node, key);
     if (cat.kind === 'blind') {
-      // Moving: status ON with ratio 0. At rest: status OFF with the position (0 closed .. 100 open).
-      this.known.add(id);
-      this.ctx!.update(id, { online: true, state: status === ON ? { moving: true, unknown: false } : { moving: false, position: ratio, unknown: false } });
+      // The main relay drives the blind open; its "Pair" relay drives it closed (see adminStatus).
+      this.blindRelay(node, key, 'open', status, ratio);
     } else {
       this.known.add(id);
       this.ctx!.update(id, { online: true, state: { on: status === ON, level: cat.dimmable ? ratio : undefined, unknown: false } });

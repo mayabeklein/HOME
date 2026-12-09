@@ -74,6 +74,7 @@
       "port": 11503,
       "adminPort": 11501,
       "replaced": { "33": 37, "18": 39, "22": 38 },
+      "names": { "34.1": "ספוטים מבואת כניסה" },
       "group": "smart",
       "critical": true
     },

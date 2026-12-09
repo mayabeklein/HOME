@@ -5,6 +5,8 @@ import { randomBytes } from 'node:crypto';
 // The house's own timetable (data/schedules.json). Three kinds of rule:
 //   time            - at a fixed hour on chosen weekdays
 //   sunrise/sunset  - at the sun's hour for the house's location, with an offset in minutes
+// A clock rule may also carry an "end": a second hour on the same days that does the opposite (on -> off,
+// open -> close), so "on at 17:00 and off at 23:00" is one rule. An end earlier than the start falls on the next day.
 //   after-on        - switch something off a set number of minutes after it was switched on (by anyone,
 //                     also from the wall). This is the safety net for boilers.
 // Everything is calculated on this PC; no outside service is asked for the time or for the sun.
@@ -18,6 +20,8 @@ export type Rule = {
   minutes: number;       // for 'after-on'
   days: number[];        // 0 = Sunday ... 6 = Saturday; empty = every day
   last: string;          // local date (YYYY-MM-DD) of the last run, so a rule runs once a day
+  end?: string;          // HH:MM of the opposite action, '' = none
+  lastEnd?: string;      // local date of the last end run
 };
 export type Target = { id: string; name: string; room: string; kind: string };
 
@@ -29,7 +33,10 @@ export const ACTIONS: Record<string, Record<string, string>> = {
   scene: { run: 'הפעלה' },
   media: { on: 'הדלקה', off: 'כיבוי' },
   receiver: { on: 'הדלקה', off: 'כיבוי', z2off: 'כיבוי אזור 2' },
+  moment: { run: 'הפעלה' },
 };
+// the action that undoes another, for a rule's end hour
+export const OPPOSITE: Record<string, string> = { on: 'off', open: 'close' };
 
 const rad = Math.PI / 180;
 // Sunrise and sunset for a date and place (NOAA's short method; good to about a minute).
@@ -93,11 +100,21 @@ export class Schedules {
     const s = sun(day, this.loc.lat, this.loc.lon);
     return new Date((r.trigger === 'sunrise' ? s.sunrise : s.sunset).getTime() + r.offset * 60000);
   }
-  next(r: Rule, now = new Date()): Date | null {
+  // when the rule's end (the opposite action) is due on the given day
+  dueEnd(r: Rule, day: Date): Date | null {
+    if (!r.end || r.trigger === 'after-on' || !OPPOSITE[r.action]) return null;
+    const [h, m] = r.end.split(':').map(Number);
+    const t = new Date(day.getFullYear(), day.getMonth(), day.getDate(), h, m);
+    const start = this.due({ ...r, days: [] }, day);
+    const startDay = start && t.getTime() <= start.getTime() ? new Date(day.getFullYear(), day.getMonth(), day.getDate() - 1) : day;
+    if (r.days.length && !r.days.includes(startDay.getDay())) return null;
+    return t;
+  }
+  next(r: Rule, now = new Date(), end = false): Date | null {
     for (let i = 0; i < 8; i++) {
       const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
-      const t = this.due(r, day);
-      if (t && t.getTime() > now.getTime() && !(i === 0 && r.last === dayKey(now))) return t;
+      const t = end ? this.dueEnd(r, day) : this.due(r, day);
+      if (t && t.getTime() > now.getTime() && !(i === 0 && (end ? r.lastEnd : r.last) === dayKey(now))) return t;
     }
     return null;
   }
@@ -110,13 +127,17 @@ export class Schedules {
     if (r.action === 'z2off') return ['z2power', 0];
     return ['power', r.trigger === 'after-on' || r.action === 'off' ? 0 : 1];
   }
+  private endCommand(r: Rule): [string, number | undefined] {
+    const opp = OPPOSITE[r.action];
+    return r.entity.startsWith('vitrea.') ? [opp, undefined] : ['power', 0];
+  }
 
   async tick(now = new Date()): Promise<void> {
     if (this.deps.paused?.()) { this.onSince.clear(); this.offDone.clear(); return; }
     for (const r of this.rules) {
       if (!r.enabled) continue;
-      const [action, value] = this.command(r);
       if (r.trigger === 'after-on') {
+        const [action, value] = this.command(r);
         const on = this.deps.isOn(r.entity);
         if (!on) { this.onSince.delete(r.entity); this.offDone.delete(r.id); continue; }
         if (!this.onSince.has(r.entity)) this.onSince.set(r.entity, now.getTime());
@@ -125,14 +146,18 @@ export class Schedules {
         if (res.ok) this.offDone.add(r.id);
         continue;
       }
-      const t = this.due(r, now), today = dayKey(now);
-      if (!t || r.last === today || now.getTime() < t.getTime()) continue;
-      if (now.getTime() - t.getTime() > LATE_MS) {
-        if (!this.complained.has(r.id + today)) { this.complained.add(r.id + today); r.last = today; this.save(); this.deps.log('warn', `התזמון "${r.name}" לא בוצע היום (המערכת או הבקר לא היו זמינים בזמן)`); }
-        continue;
+      const today = dayKey(now);
+      const jobs: [Date | null, 'last' | 'lastEnd', () => [string, number | undefined]][] = [[this.due(r, now), 'last', () => this.command(r)], [this.dueEnd(r, now), 'lastEnd', () => this.endCommand(r)]];
+      for (const [t, key, cmd] of jobs) {
+        if (!t || r[key] === today || now.getTime() < t.getTime()) continue;
+        if (now.getTime() - t.getTime() > LATE_MS) {
+          if (!this.complained.has(r.id + key + today)) { this.complained.add(r.id + key + today); r[key] = today; this.save(); this.deps.log('warn', `התזמון "${r.name}" לא בוצע היום (המערכת או הבקר לא היו זמינים בזמן)`); }
+          continue;
+        }
+        const [action, value] = cmd();
+        const res = await this.deps.run(r.entity, action, value, `תזמון · ${r.name}`);
+        if (res.ok) { r[key] = today; this.save(); }      // on failure it is tried again every half minute, for 10 minutes
       }
-      const res = await this.deps.run(r.entity, action, value, `תזמון · ${r.name}`);
-      if (res.ok) { r.last = today; this.save(); }      // on failure it is tried again every half minute, for 10 minutes
     }
   }
   start(): void { this.timer = setInterval(() => { void this.tick().catch(() => {}); }, 30000); }
@@ -141,7 +166,7 @@ export class Schedules {
   list(): unknown {
     const now = new Date(), s = sun(now, this.loc.lat, this.loc.lon);
     return {
-      rules: this.rules.map(r => ({ ...r, next: this.next(r, now)?.getTime() ?? null })),
+      rules: this.rules.map(r => ({ ...r, end: r.end ?? '', next: this.next(r, now)?.getTime() ?? null, nextEnd: this.next(r, now, true)?.getTime() ?? null })),
       sun: { sunrise: s.sunrise.getTime(), sunset: s.sunset.getTime() },
       targets: this.deps.targets(), actions: ACTIONS,
     };
@@ -154,22 +179,29 @@ export class Schedules {
     const allowed = ACTIONS[target.kind] ?? {};
     let action = String(b.action ?? '');
     if (trigger === 'after-on') {
-      if (target.kind === 'scene' || target.kind === 'blind') throw new Error('כיבוי אוטומטי מתאים רק למה שנדלק ונכבה');
+      if (target.kind === 'scene' || target.kind === 'blind' || target.kind === 'moment') throw new Error('כיבוי אוטומטי מתאים רק למה שנדלק ונכבה');
       action = 'off';
     } else if (!allowed[action]) throw new Error('הפעולה לא מתאימה לפריט הזה');
     const time = String(b.time ?? '');
-    if (trigger === 'time' && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new Error('חסרה שעה');
+    const hhmm = /^([01]\d|2[0-3]):[0-5]\d$/;
+    if (trigger === 'time' && !hhmm.test(time)) throw new Error('חסרה שעה');
+    // the end hour: only for an action that has an opposite; a boiler already runs for its own minutes
+    let end = b.pair === '' || b.pair === false ? '' : String(b.end ?? '');
+    if (trigger === 'after-on' || !OPPOSITE[action] || (target.kind === 'boiler' && action === 'on')) end = '';
+    if (end && !hhmm.test(end)) throw new Error(`חסרה שעת ${allowed[OPPOSITE[action]] ?? 'סיום'}`);
+    if (end && trigger === 'time' && end === time) throw new Error('שתי השעות זהות');
     const num = (v: unknown, lo: number, hi: number, def: number) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : def; };
     const minutes = target.kind === 'boiler' && trigger !== 'after-on' ? num(b.minutes, 5, 240, 60) : num(b.minutes, 1, 720, 60), offset = num(b.offset, -180, 180, 0);
     const days = Array.isArray(b.days) ? [...new Set(b.days.map(Number).filter(d => d >= 0 && d <= 6))].sort() : [];
     let r = b.id ? this.rules.find(x => x.id === b.id) : undefined;
     if (!r) { r = { id: 's' + randomBytes(4).toString('hex'), name: '', enabled: true, entity: '', action: '', trigger, time: '', offset: 0, minutes: 60, days: [], last: '' }; this.rules.push(r); }
-    const what = trigger === 'after-on' ? `${target.name} · כיבוי אוטומטי` : `${target.name} · ${allowed[action]}${target.kind === 'boiler' && action === 'on' ? ` ל-${minutes} דק׳` : ''}`;
+    const what = trigger === 'after-on' ? `${target.name} · כיבוי אוטומטי` : `${target.name} · ${allowed[action]}${end ? ' ו' + allowed[OPPOSITE[action]] : ''}${target.kind === 'boiler' && action === 'on' ? ` ל-${minutes} דק׳` : ''}`;
     Object.assign(r, { entity: target.id, action, trigger, time: trigger === 'time' ? time : '', offset, minutes, days: days.length === 7 ? [] : days,
-      name: String(b.name ?? '').trim().slice(0, 60) || what, enabled: b.enabled === undefined ? r.enabled : !!b.enabled, last: '' });
+      name: String(b.name ?? '').trim().slice(0, 60) || what, enabled: b.enabled === undefined ? r.enabled : !!b.enabled, last: '', end, lastEnd: '' });
     // a rule saved after today's hour has passed starts tomorrow, not immediately
-    const t = this.due(r, new Date());
+    const t = this.due(r, new Date()), te = this.dueEnd(r, new Date());
     if (t && t.getTime() <= Date.now()) r.last = dayKey(new Date());
+    if (te && te.getTime() <= Date.now()) r.lastEnd = dayKey(new Date());
     this.save();
     return r;
   }
