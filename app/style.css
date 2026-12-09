@@ -36,7 +36,6 @@ body { margin:0; background:
 /* ---------- header / brand ---------- */
 .top { display:flex; align-items:center; justify-content:space-between; padding:20px 18px 10px; }
 .brand { display:flex; align-items:center; gap:13px; }
-.monogram { flex:none; filter:drop-shadow(0 2px 6px rgba(0,0,0,.4)); }
 .wordmark { font-family:var(--latin); font-weight:500; font-size:27px; letter-spacing:.34em;
   direction:ltr; padding-inline-start:.34em; color:var(--ivory); line-height:1; }
 h1 { margin:0; font-family:var(--serif); font-size:26px; font-weight:500; }
@@ -68,44 +67,10 @@ main { padding:0 14px; max-width:1100px; margin:0 auto; }
   border:1px solid var(--line); color:var(--stone); margin-inline-start:auto; font-weight:500; }
 .pill.on { background:rgba(244,201,138,.14); color:var(--candle); border-color:rgba(244,201,138,.4); }
 
-/* ---------- alerts ---------- */
-.alert { display:flex; gap:11px; align-items:flex-start; border-radius:6px; padding:13px 15px; margin-bottom:9px;
-  font-size:14px; background:rgba(196,162,101,.09); border:1px solid var(--line); line-height:1.55; }
-.alert.bad { background:rgba(122,42,58,.16); border-color:rgba(122,42,58,.5); color:#F2D5DB; }
-.alert.ok { background:rgba(244,201,138,.08); border-color:rgba(244,201,138,.28); }
-.alert b { display:block; margin-bottom:3px; font-family:var(--serif); font-size:15.5px; font-weight:500; color:var(--ivory); }
-
 /* ---------- bars (ink / levels) ---------- */
 .bar { height:5px; background:rgba(255,255,255,.06); border-radius:3px; overflow:hidden; margin-top:5px; }
 .bar > i { display:block; height:100%; background:linear-gradient(90deg,var(--brass),var(--brass-hi)); }
 .bar.low > i { background:var(--bordeaux); }
-
-/* ---------- rooms, keys (lights / blinds / moments) ---------- */
-.room { margin-bottom:16px; }
-.keys { display:grid; grid-template-columns:repeat(auto-fill, minmax(155px, 1fr)); gap:9px; }
-.key { background:var(--walnut); border:1px solid var(--line); border-radius:5px; padding:13px 14px;
-  font-family:var(--serif); font-size:16px; font-weight:500; position:relative; overflow:hidden; }
-.key small { display:block; font-family:var(--sans); font-weight:400; color:var(--stone); margin-top:5px; font-size:11.5px; }
-.key.on { border-color:rgba(244,201,138,.5);
-  background:linear-gradient(160deg, rgba(244,201,138,.22), rgba(244,201,138,.05)); }
-.key.on::before { content:""; position:absolute; inset-block:0; inset-inline-start:0; width:3px;
-  background:linear-gradient(var(--candle),var(--brass)); box-shadow:0 0 12px rgba(244,201,138,.6); }
-.key.tap, .key.scene { cursor:pointer; user-select:none; transition:transform .08s, border-color .18s; }
-.key.tap:active, .key.scene:active { transform:scale(.97); }
-.key.scene { background:linear-gradient(160deg, rgba(196,162,101,.12), rgba(196,162,101,.02)); border-color:var(--line); }
-.key.scene:hover { border-color:var(--hair); }
-.key.pend { opacity:.5; }
-.key input[type=range] { -webkit-appearance:none; appearance:none; width:100%; height:4px; margin-top:12px;
-  background:rgba(255,255,255,.12); border-radius:3px; outline:none; }
-.key input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:17px; height:17px; border-radius:50%;
-  background:linear-gradient(180deg,var(--brass-hi),var(--brass)); border:1px solid var(--espresso); cursor:pointer;
-  box-shadow:0 0 8px rgba(244,201,138,.5); }
-.key input[type=range]::-moz-range-thumb { width:16px; height:16px; border-radius:50%; border:1px solid var(--espresso);
-  background:var(--brass-hi); cursor:pointer; }
-.key .btns { display:flex; gap:7px; margin-top:11px; }
-.key .btns button { flex:1; background:rgba(255,255,255,.03); color:var(--linen); border:1px solid var(--line);
-  border-radius:4px; padding:7px 0; font-family:var(--serif); font-size:13px; cursor:pointer; transition:.15s; }
-.key .btns button:active { background:linear-gradient(180deg,var(--brass-hi),var(--brass)); color:#2A1F12; border-color:transparent; }
 
 /* ---------- toast ---------- */
 #toast { position:fixed; bottom:26px; left:50%; transform:translate(-50%, 20px);

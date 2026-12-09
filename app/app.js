@@ -1,5 +1,5 @@
 'use strict';
-// Home app: live view of the hub over Server-Sent Events. Read-only in stage 1.
+// Home app: live view of the hub over Server-Sent Events, and the family's control of the house.
 const S = { entities: new Map(), logs: [], hosts: [], connected: false };
 // Who is looking: the hub PC is a parent; a paired phone is one family member. AS = a parent previewing someone's view.
 const ME = { paired: true, admin: true, local: true, lan: false, person: null, media: true };
@@ -85,7 +85,7 @@ function alerts() {
   for (const e of S.entities.values()) {
     if (!e.online && (CRITICAL.has(e.id))) out.push({ lvl: 'bad', title: `${e.name} לא מגיב`, text: `מאז ${time(e.changed)}` });
     const st = e.state || {};
-    if (e.id === 'vitrea' && st.status === 'no-credentials') out.push({ lvl: 'warn', title: 'תאורה ותריסים עוד לא מחוברים', text: 'הבקר עונה, אבל חסר משתמש ייעודי לאפליקציה בקובץ secrets.local.json.' });
+    if (e.id === 'vitrea' && st.status === 'no-credentials') out.push({ lvl: 'warn', title: 'תאורה ותריסים עוד לא מחוברים', text: 'הבקר עונה, אבל ערוץ הניהול לא מחובר. בודקים שקובץ הסיסמה של הבקר קיים במחשב הבית (config).' });
     if (e.id === 'vitrea' && st.status === 'login-failed') out.push({ lvl: 'bad', title: 'כניסה ל-Vitrea נכשלה', text: st.error });
     for (const m of st.ink || []) if (typeof m.level === 'number' && m.level >= 0 && m.level <= 10) out.push({ lvl: 'warn', title: `${e.name}: ${m.name}`, text: `נשאר ${m.level}% · כדאי להזמין חדש` });
     if (e.id === 'network' && st.newThisScan > 0) out.push({ lvl: 'warn', title: `${st.newThisScan} מכשירים חדשים התחברו לרשת`, text: 'פרטים בלשונית רשת' });
@@ -154,7 +154,6 @@ function printerCard(e) {
 }
 
 // ---------- the house by spaces: home, spaces, moments, quick command ----------
-function isKey(e) { return e.id.startsWith('vitrea.'); }
 function greeting() { const h = new Date().getHours(); return h < 5 ? 'לילה טוב' : h < 12 ? 'בוקר טוב' : h < 17 ? 'צהריים טובים' : h < 21 ? 'ערב טוב' : 'לילה טוב'; }
 // The layout (which switch belongs to which space, and the moments) comes from the hub, already cut to what this person may see.
 let LAY = { spaces: [], moments: [] };
@@ -172,7 +171,8 @@ const inGroup = k => LAY.spaces.flatMap(s => s.items.filter(GROUPS[k].f).map(it 
 const hasKind = f => LAY.spaces.some(s => s.items.some(f));
 const vitreaOk = () => S.entities.get('vitrea')?.state?.status === 'connected';
 // favourite spaces are personal: kept on this device; until chosen, the house's suggestion
-function favNames() { try { const f = JSON.parse(localStorage.getItem('klein_fav') || 'null'); if (Array.isArray(f)) return f; } catch { /* ignore */ } const own = ME.admin ? [] : LAY.spaces.filter(s => s.floor === 'קומה שנייה');   // a child's own floor comes first
+function favNames() { try { const f = JSON.parse(localStorage.getItem('klein_fav') || 'null'); if (Array.isArray(f)) return f; } catch { /* ignore */ } const mine = ME.admin ? '' : LAY.spaces.find(s => s.name === ME.person?.name)?.floor;   // a child's own floor (where their room is) comes first
+  const own = mine ? LAY.spaces.filter(s => s.floor === mine) : [];
   return [...own, ...LAY.spaces.filter(s => s.fav && !own.includes(s))].map(s => s.name); }
 function toggleFav(name) { const f = favNames(); localStorage.setItem('klein_fav', JSON.stringify(f.includes(name) ? f.filter(n => n !== name) : [...f, name])); render(); }
 
@@ -323,7 +323,7 @@ function renderSheet() {
         ? { t: it.name, d: s.name, i: 'blind', on: isOpen(it), a: `data-bl="${esc(it.id)}|${isOpen(it) ? 'close' : 'open'}"`, e: isOpen(it) ? 'סגירה' : 'פתיחה' }
         : { t: it.name, d: s.name, i: it.kind, on: isOn(it), a: `data-it="${esc(it.id)}"`, e: isOn(it) ? 'כיבוי' : 'הדלקה' })),
       ...(ME.media ? [...S.entities.values()].filter(e => e.group === 'media').map(e => ({ t: e.name, d: 'מדיה', i: 'media', on: e.state?.power === 'on', a: 'data-go="media"', e: 'פתיחה' })) : []),
-      ...(ME.admin ? [['משפחה והרשאות', 'setup'], ['רשת וציוד', 'net'], ['יומן הבית', 'log'], ['שעון שבת ותזמונים', 'auto']].map(r => ({ t: r[0], d: 'ניהול', i: r[1], a: `data-go="${r[1]}"`, e: 'פתיחה' })) : []),
+      ...(ME.admin ? [['משפחה והרשאות', 'setup'], ['מבנה הבית', 'house'], ['רשת וציוד', 'net'], ['יומן הבית', 'log'], ['שעון שבת ותזמונים', 'auto']].map(r => ({ t: r[0], d: 'ניהול', i: r[1], a: `data-go="${r[1]}"`, e: 'פתיחה' })) : []),
     ].filter(h => !qv ? h.top : (h.t + ' ' + h.d).includes(qv)).slice(0, 14);
     $('results').innerHTML = hits.map(h => `<button type="button" class="res ${h.on ? 'on' : ''}" ${h.a}>${ic(h.i)}<div><b>${esc(h.t)}</b><span>${esc(h.d)}</span></div><em>${h.e}</em></button>`).join('') || `<p class="none">${qv ? 'לא נמצא' : 'מקלידים שם של חדר, אור, תריס או מכשיר'}</p>`;
     return;
@@ -481,8 +481,8 @@ function renderLog() {
 }
 
 // ---------- house structure (parents): floors -> spaces -> what is in each; names and places are set here ----------
+const KIND = { light: 'אור', blind: 'תריס / וילון', boiler: 'דוד', fan: 'מאוורר', button: 'מתג', switch: 'מפסק' };
 let HOUSE = null, houseOpen = '', houseAdd = '';
-const KIND_HE = { light: 'אור', blind: 'תריס / וילון', boiler: 'דוד', switch: 'מפסק', button: 'מתג', fan: 'מאוורר' };
 async function loadHouse() { try { HOUSE = await (await fetch('/api/house')).json(); } catch { return; } render(); }
 async function housePost(op, body) {
   try {
@@ -501,7 +501,7 @@ function houseEditor(s, floors, names) {
       <label>שם המרחב<input name="name" value="${esc(s.name)}" required maxlength="30" dir="auto"></label>
       <label>קומה<select data-hfloor="${esc(s.name)}">${floors.map(f => opt(f, s.floor)).join('')}</select></label></div>
       <button type="submit">שמירת השם</button></form>`}
-    <div class="hitems">${s.items.map(it => `<div class="prow"><span>${esc(it.name)}<small>${KIND_HE[it.kind] || ''}</small></span>
+    <div class="hitems">${s.items.map(it => `<div class="prow"><span>${esc(it.name)}<small>${KIND[it.kind] || ''}</small></span>
       <select data-hmove="${esc(it.name)}" aria-label="העברת ${esc(it.name)} למרחב אחר"><option value="">נמצא כאן</option>${names.filter(n => n !== s.name).map(n => `<option value="${esc(n)}">העברה אל ${esc(n)}</option>`).join('')}</select></div>`).join('')
       || '<div class="meta small">אין כאן פריטים. כדי להוסיף, פותחים את המרחב שבו הפריט נמצא ומעבירים אותו לכאן.</div>'}</div>
     ${!loose && !s.items.length ? `<div class="rowbtns"><button type="button" class="ghost danger" data-hdel="${esc(s.name)}">מחיקת המרחב</button></div>` : ''}
@@ -578,8 +578,11 @@ function renderSetup() {
   const txt = { connected: `<span class="ok-text">מחובר</span> · ${st.rooms} חדרים · ${st.keys} מפסקים`, 'no-credentials': 'עוד לא הוגדר משתמש', 'login-failed': `<span class="bad-text">${esc(st.error)}</span>`, reconnecting: 'מתחבר מחדש…', error: esc(st.error) }[st.status] || esc(st.status || '–');
   $('vstatus').innerHTML = `מצב: ${txt}`;
   const local = ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname);
-  $('vform').hidden = !local;
-  if (!local) $('vres').textContent = 'את פרטי ההתחברות מזינים רק מהמחשב שעליו רץ השרת.';
+  // the controller is reached over the admin channel; the old app-user login is only a fallback when that channel is down
+  // (and every failed login there lengthens the controller's lock), so it stays hidden while the house is connected
+  const linked = st.status === 'connected';
+  $('vform').hidden = !local || linked;
+  $('vres').textContent = linked ? '' : local ? '' : 'את פרטי ההתחברות מזינים רק מהמחשב שעליו רץ השרת.';
 }
 
 $('vform').addEventListener('submit', async ev => {
@@ -685,7 +688,6 @@ const post = async (path, body) => {
 };
 const age = birth => { if (!birth) return null; const b = new Date(birth), n = new Date(); let a = n.getFullYear() - b.getFullYear(); if (n < new Date(n.getFullYear(), b.getMonth(), b.getDate())) a--; return a; };
 const sw = (on, attrs) => `<button type="button" class="sw${on ? ' on' : ''}" role="switch" aria-checked="${on}" ${attrs}><i></i></button>`;
-const KIND = { light: 'אור', blind: 'תריס', scene: 'רגע', boiler: 'דוד', fan: 'מאוורר', button: 'כפתור', switch: 'מתג' };
 
 async function loadFamily() {
   if (!ME.admin || AS) return;

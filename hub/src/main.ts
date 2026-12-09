@@ -59,7 +59,7 @@ type CatItem = { id: string; name: string; kind: string; room: string };
 // Once the structure is edited from the app it lives in data/house.json: from then on that file, not the repo default, is the truth.
 const houseFile = join(dataDir, 'house.json');
 const spacesFor = (can: (it: CatItem) => boolean, withEmpty = false) => {
-  const f = join(root, 'config', 'spaces.json');
+  const f = join(configDir, 'spaces.json');
   const cfg: { spaces?: { name: string; floor?: string; fav?: boolean; rooms?: string[]; items?: string[] }[]; moments?: { name: string; icon?: string; scenes?: string[]; do?: { kinds: string[]; name?: string; floor?: string; action: string }[] }[] } = existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : {};
   if (existsSync(houseFile)) cfg.spaces = JSON.parse(readFileSync(houseFile, 'utf8')).spaces;
   const all = catalog() as CatItem[];
@@ -84,7 +84,7 @@ const spacesFor = (can: (it: CatItem) => boolean, withEmpty = false) => {
 };
 type Sp = { name: string; floor?: string; fav?: boolean; rooms?: string[]; items?: string[] };
 const houseEdit = (op: string, b: Record<string, unknown>): void => {
-  const spaces: Sp[] = JSON.parse(readFileSync(existsSync(houseFile) ? houseFile : join(root, 'config', 'spaces.json'), 'utf8')).spaces ?? [];
+  const spaces: Sp[] = JSON.parse(readFileSync(existsSync(houseFile) ? houseFile : join(configDir, 'spaces.json'), 'utf8')).spaces ?? [];
   const name = String(b.name ?? '').trim().slice(0, 30), floor = String(b.floor ?? '').trim().slice(0, 30);
   const sp = op === 'add' ? undefined : spaces.find(s => s.name === String(b.space ?? ''));
   if (op !== 'add' && !sp) throw new Error('המרחב לא נמצא');

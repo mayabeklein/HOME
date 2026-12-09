@@ -79,7 +79,7 @@ export function startServer(opts: { host: string; port: number; appDir: string; 
     for (const [c, v] of clients) {
       const p = v.person ? family.get(v.person.id) ?? null : null;
       if (v.person && !p) { c.end(); clients.delete(c); continue; }
-      const nv: Viewer = v.person ? { admin: v.local ? p!.role === 'admin' : p!.role === 'admin', local: v.local, person: p } : v;
+      const nv: Viewer = v.person ? { admin: p!.role === 'admin', local: v.local, person: p } : v;
       clients.set(c, nv);
       c.write(`event: snapshot\ndata: ${JSON.stringify(snapshot(nv))}\n\n`);
       c.write(`event: family\ndata: {}\n\n`);

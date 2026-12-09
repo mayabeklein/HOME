@@ -1,5 +1,5 @@
 {
-  "_": "The house the way people live in it. A space gathers switches from one or more Vitrea rooms ('rooms'), plus single items by their exact name ('items', wins over the room). Anything not listed appears under its Vitrea room name. A moment runs Vitrea scenarios by their exact names, in order.",
+  "_": "The house the way people live in it. A space gathers switches from one or more Vitrea rooms ('rooms'), plus single items by their exact name ('items', wins over the room). Anything not listed appears under its Vitrea room name. A moment is run by the hub itself: each 'do' rule picks items by kind, optionally by a word in the name and by floor, and gives the action. Once the structure is edited from the app (admin > מבנה הבית) it is kept in data/house.json, which then replaces 'spaces' here.",
   "spaces": [
     { "name": "סלון", "floor": "קומת קרקע", "fav": true, "rooms": ["סלון אחורי"], "items": ["מזגן סלון", "קמין"] },
     { "name": "מטבח ופינת אוכל", "floor": "קומת קרקע", "fav": true, "rooms": ["מטבח"] },
