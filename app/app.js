@@ -282,11 +282,25 @@ function itemTile(it) {
   const txt = gas ? (st.on ? 'ברז הגז פתוח' : 'ברז הגז סגור') : st.on ? (dim && lvl ? `${lvl}%` : it.kind === 'light' ? 'דולק' : st.minutesLeft ? `פועל · ${st.minutesLeft} דק׳` : 'פועל') : 'כבוי';
   return `<button type="button" class="tile ${st.on ? 'on' : ''} ${dim ? 'dim' : ''}${pend}" data-it="${esc(it.id)}">${dim ? `<span class="fill" style="width:${st.on ? lvl || 100 : 0}%"></span>` : ''}<span class="r1"><span class="tn">${esc(it.name)}</span>${ic(icon)}</span><span class="ts">${txt}${dim ? ' · גרירה לעמעום' : ''}</span></button>`;
 }
+// The controller reports no position while a blind moves, so the bar runs at the blind's own speed (learned by the hub
+// from full runs) from where it started, and settles on the real position when the movement ends.
+function blindBar(st, pos) {
+  if (st.moving && st.since && st.direction) {
+    const mv = { since: st.since, from: typeof st.from === 'number' ? st.from : (pos ?? 50), to: st.direction === 'close' ? 0 : 100, sec: st.travelSec || 40 };
+    return `<div class="pbar"><i class="mv" data-mv='${JSON.stringify(mv)}' style="width:${blindPct(mv)}%"></i></div>`;
+  }
+  return pos === null ? '' : `<div class="pbar"><i style="width:${pos}%"></i></div>`;
+}
+function blindPct(mv) {
+  const gone = Math.max(0, (Date.now() - mv.since) / 1000) * 100 / mv.sec;
+  return mv.to ? Math.min(100, mv.from + gone) : Math.max(0, mv.from - gone);
+}
+setInterval(() => { for (const i of document.querySelectorAll('.pbar i.mv')) i.style.width = blindPct(JSON.parse(i.dataset.mv)) + '%'; }, 1000);
 function blindRow(it) {
   const e = live(it), st = e?.state || {}, pos = typeof st.position === 'number' ? st.position : null;
-  const txt = !e ? 'לא מחובר' : e.online === false ? 'אין קשר למתג' : st.moving ? 'בתנועה…' : pos === null ? '' : pos >= 100 ? 'פתוח' : pos <= 0 ? 'סגור' : `פתוח ${pos}%`;
+  const txt = !e ? 'לא מחובר' : e.online === false ? 'אין קשר למתג' : st.moving ? (st.direction === 'close' ? 'נסגר…' : st.direction === 'open' ? 'נפתח…' : 'בתנועה…') : pos === null ? '' : pos >= 100 ? 'פתוח' : pos <= 0 ? 'סגור' : `פתוח ${pos}%`;
   const b = (act, i, label) => `<button type="button" data-bl="${esc(it.id)}|${act}" aria-label="${label}" ${e ? '' : 'disabled'}>${ic(i)}</button>`;
-  return `<div class="srow ${S.pending.has(it.id) ? 'pend' : ''}"><div class="rn"><b>${esc(it.name)}</b><span>${txt}</span>${pos === null ? '' : `<div class="pbar"><i style="width:${pos}%"></i></div>`}</div><div class="tri">${b('open', 'up', 'פתיחה')}${b('stop', 'stop', 'עצירה')}${b('close', 'down', 'סגירה')}</div></div>`;
+  return `<div class="srow ${S.pending.has(it.id) ? 'pend' : ''}"><div class="rn"><b>${esc(it.name)}</b><span>${txt}</span>${blindBar(st, pos)}</div><div class="tri">${b('open', 'up', 'פתיחה')}${b('stop', 'stop', 'עצירה')}${b('close', 'down', 'סגירה')}</div></div>`;
 }
 
 // ---------- sheets ----------
@@ -406,7 +420,7 @@ document.addEventListener('pointermove', e => {
   drag.lvl = Math.max(1, Math.min(100, Math.round((rtl ? r.right - e.clientX : e.clientX - r.left) / r.width * 100)));
   drag.el.querySelector('.fill').style.width = drag.lvl + '%'; drag.el.querySelector('.ts').textContent = drag.lvl + '%';
 });
-const endDrag = () => { const d = drag; drag = null; if (d?.moved) { dragged = true; setTimeout(() => { dragged = false; }, 60); command(d.id, 'level', d.lvl); } else if (d) render(); };
+const endDrag = () => { const d = drag; drag = null; if (d?.moved) { dragged = true; setTimeout(() => { dragged = false; }, 60); command(d.id, 'level', d.lvl); } };   // a plain tap falls through to the click handler (re-rendering here would detach the tile and swallow the tap)
 document.addEventListener('pointerup', endDrag);
 document.addEventListener('pointercancel', () => { drag = null; render(); });
 document.addEventListener('keydown', e => {
@@ -421,7 +435,7 @@ function renderDay() {
   if (!AUTO?.sun) return;
   const hm = t => new Date(t).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }), now = Date.now(), day = 86400000;
   const when = t => { const d = Math.floor((new Date(t).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / day); return d === 0 ? '' : d === 1 ? 'מחר' : new Date(t).toLocaleDateString('he-IL', { weekday: 'long' }); };
-  const ev = [{ at: AUTO.sun.sunrise, n: 'זריחה' }, { at: AUTO.sun.sunset, n: 'שקיעה' }, ...AUTO.rules.filter(r => r.enabled && r.next).map(r => ({ at: r.next, n: r.name })), { at: now, n: 'עכשיו', now: true }];
+  const ev = [{ at: AUTO.sun.sunrise, n: 'זריחה' }, { at: AUTO.sun.sunset, n: 'שקיעה' }, ...AUTO.rules.filter(r => r.enabled && r.next).map(r => ({ at: r.next, n: r.name })), ...AUTO.rules.filter(r => r.enabled && r.nextEnd).map(r => ({ at: r.nextEnd, n: r.name, d: endWord(r) })), { at: now, n: 'עכשיו', now: true }];
   const w = SHAB?.window;
   if (w) ev.push({ at: w.start, n: `כניסת ${w.title}`, d: SHAB.settings.enabled ? '' : 'שעון השבת כבוי כרגע' }, { at: w.end, n: `צאת ${w.title}` });
   $('day').innerHTML = ev.sort((a, b) => a.at - b.at).map(x => `<div class="ev ${x.now ? 'now' : ''} ${x.at < now ? 'past' : ''}"><time>${hm(x.at)}</time><b>${esc(x.n)}</b><span>${esc([when(x.at), x.d].filter(Boolean).join(' · '))}</span></div>`).join('');
@@ -1056,13 +1070,16 @@ $('shab').addEventListener('submit', async e => {
   const r = form.id === 'hset' ? await hpost('settings', b) : await hpost('step', { id: form.dataset.step || undefined, ...b });
   if (r.ok) { if (form.id === 'hset') shabSettings = false; else shabOpen = ''; document.activeElement?.blur(); toast('נשמר', true); loadAuto(); }
 });
+const OPP = { on: 'off', open: 'close' };
+const endWord = r => AUTO?.actions[AUTO.targets.find(t => t.id === r.entity)?.kind]?.[OPP[r.action]] || 'סיום';
 function ruleWhen(r) {
   const days = r.days.length ? 'בימים ' + r.days.map(d => DAYS[d]).join(' ') : 'כל יום';
   if (r.trigger === 'after-on') return `נכבה לבד ${r.minutes} דקות אחרי שנדלק`;
   const run = r.action === 'on' && AUTO?.targets.find(t => t.id === r.entity)?.kind === 'boiler' ? ` · פועל ${r.minutes} דק׳ ונכבה לבד` : '';
-  if (r.trigger === 'time') return `${days} בשעה <bdi dir="ltr">${esc(r.time)}</bdi>${run}`;
+  const end = r.end ? ` · ${endWord(r)} <bdi dir="ltr">${esc(r.end)}</bdi>` : '';
+  if (r.trigger === 'time') return `${days} בשעה <bdi dir="ltr">${esc(r.time)}</bdi>${end}${run}`;
   const base = r.trigger === 'sunrise' ? 'הזריחה' : 'השקיעה';
-  return `${days}, ${r.offset ? Math.abs(r.offset) + ' דקות ' + (r.offset < 0 ? 'לפני ' : 'אחרי ') : 'עם '}${base}`;
+  return `${days}, ${r.offset ? Math.abs(r.offset) + ' דקות ' + (r.offset < 0 ? 'לפני ' : 'אחרי ') : 'עם '}${base}${end}`;
 }
 function autoForm(r) {
   const groups = {};
@@ -1071,6 +1088,9 @@ function autoForm(r) {
   const target = AUTO.targets.find(t => t.id === r.entity) || AUTO.targets[0];
   const acts = AUTO.actions[target?.kind] || {};
   const trig = r.trigger || 'time';
+  const act = acts[r.action] ? r.action : Object.keys(acts)[0];
+  const canEnd = trig !== 'after-on' && OPP[act] && acts[OPP[act]] && !(target?.kind === 'boiler' && act === 'on');
+  const pair = r.pair !== undefined ? r.pair : r.end ? '1' : '';
   const opt = (v, label, cur) => `<option value="${v}"${v === cur ? ' selected' : ''}>${label}</option>`;
   return `<form class="card setup profile sform" data-rule="${esc(r.id || '')}" autocomplete="off">
     <div class="h">${r.id ? esc(r.name) : 'תזמון חדש'}</div>
@@ -1084,6 +1104,9 @@ function autoForm(r) {
     ${trig === 'time' ? `<label>שעה<input data-s="time" type="time" value="${esc(r.time || '07:00')}" required></label>`
       : `<label>הפרש בדקות (מינוס = לפני, 0 = בדיוק)<input data-s="offset" type="number" inputmode="numeric" min="-180" max="180" value="${r.offset || 0}" dir="ltr"></label>
          <div class="meta small">היום: זריחה <bdi dir="ltr">${hm(AUTO.sun.sunrise)}</bdi> · שקיעה <bdi dir="ltr">${hm(AUTO.sun.sunset)}</bdi>. מתעדכן לבד כל יום.</div>`}
+    ${canEnd ? `<label>וגם ${acts[OPP[act]]}<select data-s="pair">${opt('', 'לא, רק ' + acts[act], pair)}${opt('1', 'כן, באותו תזמון', pair)}</select></label>
+      ${pair ? `<label>שעת ${acts[OPP[act]]}<input data-s="end" type="time" value="${esc(r.end || '23:00')}" required></label>
+      <div class="meta small">שעה מוקדמת משעת ה${acts[act]} נחשבת ליום שאחרי (למשל הדלקה 22:00, כיבוי 02:00).</div>` : ''}` : ''}
     <div class="lab">ימים<div class="days">${DAYS.map((d, i) => `<button type="button" data-day="${i}" class="${!r.days?.length || r.days.includes(i) ? 'on' : ''}">${d}</button>`).join('')}</div></div>`}
     <label>שם (לא חובה)<input data-s="name" value="${esc(r.id ? r.name : '')}" maxlength="60" dir="auto"></label>
     <button type="submit">שמירה</button>
@@ -1098,7 +1121,7 @@ function renderAuto() {
     const next = r.enabled && r.next ? ` · הבא: ${new Date(r.next).toLocaleDateString('he-IL', { weekday: 'short' })} <bdi dir="ltr">${hm(r.next)}</bdi>` : '';
     return `<div class="proom${r.enabled ? ' lit' : ''}"><div class="prow head" data-rule-open="${esc(r.id)}"><span><b>${esc(r.name)}</b><small>${ruleWhen(r)}${next}</small></span>${sw(r.enabled, `data-rule-sw="${esc(r.id)}" aria-label="פעיל"`)}</div></div>`;
   }).join('');
-  $('auto').innerHTML = `<div class="meta small" style="margin:0 4px 12px">דברים שהבית עושה לבד: בשעה קבועה, לפי הזריחה והשקיעה, או כיבוי אוטומטי של מה שנשאר דולק. כל הפעלה נרשמת ביומן.</div>${rows || '<div class="empty">עוד אין תזמונים.</div>'}${autoOpen === 'new' ? autoForm({ days: [] }) : '<button type="button" class="ghost" id="auto-add" style="margin-top:8px">תזמון חדש</button>'}`;
+  $('auto').innerHTML = `<div class="meta small" style="margin:0 4px 12px">דברים שהבית עושה לבד: בשעה קבועה (אפשר הדלקה וכיבוי באותו תזמון), לפי הזריחה והשקיעה, או כיבוי אוטומטי של מה שנשאר דולק. כל הפעלה נרשמת ביומן.</div>${rows || '<div class="empty">עוד אין תזמונים.</div>'}${autoOpen === 'new' ? autoForm({ days: [] }) : '<button type="button" class="ghost" id="auto-add" style="margin-top:8px">תזמון חדש</button>'}`;
 }
 function readRule(form) {
   const b = { id: form.dataset.rule || undefined, days: [...form.querySelectorAll('[data-day].on')].map(x => Number(x.dataset.day)) };
@@ -1120,7 +1143,7 @@ $('auto').addEventListener('click', async e => {
 });
 $('auto').addEventListener('change', e => {
   // choosing another item or another "when" changes which fields the form needs
-  if (!e.target.matches('[data-s="entity"], [data-s="trigger"], [data-s="action"]')) return;
+  if (!e.target.matches('[data-s="entity"], [data-s="trigger"], [data-s="action"], [data-s="pair"]')) return;
   const form = e.target.closest('form.sform'), b = readRule(form);
   const i = AUTO.rules.findIndex(r => r.id === b.id);
   const draft = { ...(i >= 0 ? AUTO.rules[i] : {}), ...b, minutes: Number(b.minutes) || 60, offset: Number(b.offset) || 0 };

@@ -7,6 +7,7 @@ export type DeviceConfig = {
   ip: string;
   port: number;
   replaced?: Record<string, number>;   // Vitrea only: node in the map -> node number of the switch that replaced it on the wall
+  names?: Record<string, string>;   // Vitrea only: "node.key" -> the name the family sees (the controller keeps its own name, which the hub matches on)
   adminPort?: number;   // Vitrea only: the admin channel, used read-only for live state
   group: 'net' | 'smart' | 'media' | 'other';
   critical?: boolean;
