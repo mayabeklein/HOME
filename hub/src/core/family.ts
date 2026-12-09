@@ -19,7 +19,7 @@ const SHARED = ['מטבח', 'קיר קמין', 'סלון אחורי', 'מעבר 
 const SEED: { id: string; name: string; role: 'admin' | 'child'; color: string; rooms: string[] }[] = [
   { id: 'maya', name: 'מיה', role: 'admin', color: '#7C4A55', rooms: [] },
   { id: 'eyal', name: 'אייל', role: 'admin', color: '#3F5568', rooms: [] },
-  { id: 'daniel', name: 'דניאל', role: 'child', color: '#4F5B45', rooms: ['דניאל כניסה', 'דניאל מקלחת'] },
+  { id: 'daniel', name: 'דניאל', role: 'child', color: '#4F5B45', rooms: ['דניאל כניסה', 'דניאל מקלחת', 'מקלחת ילדים'] },
   { id: 'emma', name: 'אמה', role: 'child', color: '#8A5A3C', rooms: ['חדר אמה', 'מקלחת ילדים'] },
   { id: 'kai', name: 'קאי', role: 'child', color: '#5B4B6E', rooms: ['חדר קאי', 'מקלחת ילדים'] },
 ];
@@ -48,6 +48,8 @@ export class Family extends EventEmitter {
       const own: Record<string, boolean> = {};
       // each child starts with their own "all off" moment
       if (s.role === 'child') for (const it of items) if (it.kind === 'scene' && it.name.trim() === `כיבוי ${s.name}`) own[it.id] = true;
+      // ...and what belongs to the children's floor but sits in another controller room: their own AC, the family AC, the kids' boiler
+      if (s.role === 'child') for (const it of items) if ([`מזגן ${s.name}`, 'מזגן משפחה', 'דוד שמש ילדים'].includes(it.name.trim())) own[it.id] = true;
       return { id: s.id, name: s.name, role: s.role, birth: '', initial: s.name[0], color: s.color,
         perm: { rooms: s.role === 'child' ? [...s.rooms, ...SHARED] : [], items: own, sections: { media: false } }, devices: [] };
     });

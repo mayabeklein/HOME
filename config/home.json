@@ -12,7 +12,7 @@
       "vsx933",
       "tv"
     ],
-    "note": "Control is opened per device. Vitrea: lights, dimmers, blinds, scenarios (from 6.12.2026). Receivers and TV: power, volume, mute, source (from 6.12.2026)."
+    "note": "Control is opened per device. Vitrea: lights, dimmers, blinds and curtains, boilers with a timer, AC and heaters on/off (admin channel, from 9.12.2026). Moments are run by the hub itself, not by controller scenarios. Receivers and TV: power, volume, mute, source (from 6.12.2026)."
   },
   "devices": [
     {
@@ -64,8 +64,7 @@
       "type": "rti",
       "ip": "10.0.0.120",
       "port": 80,
-      "group": "smart",
-      "critical": true
+      "group": "smart"
     },
     {
       "id": "vitrea",

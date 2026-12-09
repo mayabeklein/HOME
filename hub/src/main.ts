@@ -1,6 +1,6 @@
 // Home hub - entry point.  Run:  node hub/src/main.ts
 // Reads config/home.json and config/secrets.local.json (local only, never committed).
-import { readFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { State } from './core/state.ts';
@@ -41,6 +41,11 @@ const devices: DeviceConfig[] = config.devices;
 const critical = new Set(devices.filter(d => d.critical).map(d => d.id));
 
 // The list of rooms and items for permissions: from the saved house map, so it works even while the controller is offline.
+// how a command reads in the house log
+const SAID: Record<string, string> = { on: 'הדלקה', off: 'כיבוי', open: 'פתיחה', close: 'סגירה', stop: 'עצירה', run: 'הפעלה' };
+const said = (action: string, value?: number) => action === 'level' ? `עמעום ל-${value}%` : action === 'position' ? `הזזה ל-${value}%`
+  : action === 'on' && value !== undefined ? `הדלקה ל-${value} דק׳` : (SAID[action] ?? action) + (value !== undefined ? ' ' + value : '');
+
 const catalog = () => {
   const live = state.list().filter(e => e.id.startsWith('vitrea.')).map(e => ({ id: e.id, name: e.name, kind: e.kind, room: e.room ?? 'ללא חדר' }));
   if (live.length) return live;
@@ -51,9 +56,12 @@ const family = new Family(dataDir, catalog);
 
 // The house by spaces (config/spaces.json) laid over the catalog; `can` leaves out what the viewer may not see.
 type CatItem = { id: string; name: string; kind: string; room: string };
-const spacesFor = (can: (it: CatItem) => boolean) => {
-  const f = join(root, 'config', 'spaces.json');
-  const cfg: { spaces?: { name: string; floor?: string; fav?: boolean; rooms?: string[]; items?: string[] }[]; moments?: { name: string; icon?: string; scenes?: string[] }[] } = existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : {};
+// Once the structure is edited from the app it lives in data/house.json: from then on that file, not the repo default, is the truth.
+const houseFile = join(dataDir, 'house.json');
+const spacesFor = (can: (it: CatItem) => boolean, withEmpty = false) => {
+  const f = join(configDir, 'spaces.json');
+  const cfg: { spaces?: { name: string; floor?: string; fav?: boolean; rooms?: string[]; items?: string[] }[]; moments?: { name: string; icon?: string; scenes?: string[]; do?: { kinds: string[]; name?: string; floor?: string; action: string }[] }[] } = existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : {};
+  if (existsSync(houseFile)) cfg.spaces = JSON.parse(readFileSync(houseFile, 'utf8')).spaces;
   const all = catalog() as CatItem[];
   const out = (cfg.spaces ?? []).map(s => ({ name: s.name, floor: s.floor ?? '', fav: !!s.fav, items: [] as { id: string; name: string; kind: string }[] }));
   const byItem = new Map<string, number>(), byRoom = new Map<string, number>();
@@ -65,9 +73,40 @@ const spacesFor = (can: (it: CatItem) => boolean) => {
     out[i].items.push({ id: it.id, name: it.name, kind: it.kind });
   }
   const scenes = all.filter(it => it.kind === 'scene');
-  const moments = (cfg.moments ?? []).map(m => ({ name: m.name, icon: m.icon ?? '', steps: (m.scenes ?? []).map(n => scenes.find(s => s.name.trim() === n.trim())) }))
-    .filter(m => m.steps.length && m.steps.every(s => s && can(s))).map(m => ({ ...m, steps: m.steps.map(s => s!.id) }));
-  return { spaces: out.filter(s => s.items.length), moments };
+  const floorOf = (it: CatItem) => (cfg.spaces ?? [])[byItem.get(it.name.trim()) ?? byRoom.get(it.room) ?? -1]?.floor;
+  // A moment is carried out by KLEIN itself: "do" picks items by kind (and optionally by a word in the name) and gives the action.
+  // The controller's own scenarios ("scenes") stay supported for a channel that can run them.
+  const moments = (cfg.moments ?? []).map(m => ({ name: m.name, icon: m.icon ?? '',
+    steps: m.do ? m.do.flatMap(d => all.filter(it => d.kinds.includes(it.kind) && (!d.name || it.name.includes(d.name)) && (!d.floor || floorOf(it) === d.floor)).map(it => ({ it, action: d.action })))
+      : (m.scenes ?? []).map(n => ({ it: scenes.find(s => s.name.trim() === n.trim()), action: 'run' })) }))
+    .filter(m => m.steps.length && m.steps.every(s => s.it && can(s.it))).map(m => ({ ...m, steps: m.steps.map(s => ({ id: s.it!.id, action: s.action })) }));
+  return { spaces: withEmpty ? out : out.filter(s => s.items.length), moments };
+};
+type Sp = { name: string; floor?: string; fav?: boolean; rooms?: string[]; items?: string[] };
+const houseEdit = (op: string, b: Record<string, unknown>): void => {
+  const spaces: Sp[] = JSON.parse(readFileSync(existsSync(houseFile) ? houseFile : join(configDir, 'spaces.json'), 'utf8')).spaces ?? [];
+  const name = String(b.name ?? '').trim().slice(0, 30), floor = String(b.floor ?? '').trim().slice(0, 30);
+  const sp = op === 'add' ? undefined : spaces.find(s => s.name === String(b.space ?? ''));
+  if (op !== 'add' && !sp) throw new Error('המרחב לא נמצא');
+  const free = () => { if (!name) throw new Error('חסר שם'); if (spaces.some(s => s.name === name && s !== sp)) throw new Error('כבר יש מרחב בשם הזה'); };
+  switch (op) {
+    case 'rename': free(); sp!.name = name; break;
+    case 'floor': if (!floor) throw new Error('חסרה קומה'); sp!.floor = floor; break;
+    case 'add': free(); if (!floor) throw new Error('חסרה קומה'); spaces.push({ name, floor, items: [] }); break;
+    case 'remove':
+      if (spacesFor(() => true, true).spaces.find(s => s.name === sp!.name)?.items.length) throw new Error('אפשר למחוק רק מרחב ריק');
+      spaces.splice(spaces.indexOf(sp!), 1); break;
+    case 'move': {
+      const item = String(b.item ?? '').trim();
+      if (!catalog().some(i => i.name.trim() === item)) throw new Error('הפריט לא נמצא');
+      for (const s of spaces) if (s.items) s.items = s.items.filter(n => n.trim() !== item);
+      (sp!.items ??= []).push(item); break;
+    }
+    default: throw new Error('פעולה לא מוכרת');
+  }
+  writeFileSync(houseFile + '.tmp', JSON.stringify({ version: 1, spaces }, null, 2));
+  renameSync(houseFile + '.tmp', houseFile);
+  ctx.log('info', 'hub', `מבנה הבית עודכן · ${{ rename: 'שינוי שם', floor: 'שינוי קומה', add: 'מרחב חדש', remove: 'מחיקת מרחב', move: 'העברת פריט' }[op]}: ${String(b.item ?? b.space ?? name)}`);
 };
 const inventory = new Inventory(dataDir, secretsPath, devices);
 inventory.overlay(devices);
@@ -88,6 +127,7 @@ const { broadcast, online } = startServer({
   shabbat: () => shabbat,
   activity,
   spaces: spacesFor,
+  house: { get: () => spacesFor(() => true, true).spaces, edit: houseEdit },
   setup: {
     // Entered by the user on the hub PC. Tested against the controller first; saved locally only on success.
     vitrea: async (user, password) => {
@@ -119,7 +159,7 @@ async function runCommand(entity: string, action: string, value: number | undefi
       else if (pa) { await pa.command(action, value); res = { ok: true }; }
       else res = { ok: false, error: 'אין שליטה במכשיר הזה' };
     } catch (e) { res = { ok: false, error: e instanceof Error ? e.message : String(e) }; }
-    ctx.log(res.ok ? 'info' : 'warn', dev, `${who}: ${name} · ${action}${value !== undefined ? ' ' + value : ''}${res.ok ? '' : ' · נכשל: ' + res.error}`);
+    ctx.log(res.ok ? 'info' : 'warn', dev, `${who}: ${name} · ${said(action, value)}${res.ok ? '' : ' · נכשל: ' + res.error}`);
     return res;
 }
 
@@ -182,7 +222,7 @@ const locFile = join(dataDir, 'location.json');
 const loc = existsSync(locFile) ? JSON.parse(readFileSync(locFile, 'utf8')) : (config.location ?? {});
 const place = { lat: Number(loc.lat ?? 32.08), lon: Number(loc.lon ?? 34.78) };
 const targets = () => [
-  ...catalog().filter(i => i.kind !== 'button').map(i => ({ id: i.id, name: i.name, room: i.kind === 'scene' ? 'רגעים' : i.room, kind: i.kind })),
+  ...catalog().map(i => ({ id: i.id, name: i.name, room: i.kind === 'scene' ? 'רגעים' : i.room, kind: i.kind })),
   ...devices.filter(d => ['marantz', 'pioneer', 'samsung'].includes(d.type)).map(d => ({ id: d.id, name: d.name, room: 'מדיה', kind: d.type === 'marantz' ? 'receiver' : 'media' })),
 ];
 const shabbat = new Shabbat(dataDir, place, {

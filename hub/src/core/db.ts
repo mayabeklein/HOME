@@ -19,6 +19,7 @@ export class Db {
   }
 
   addHistory(e: Entity): void {
+    if ((e.state as { unknown?: boolean }).unknown) return;   // not read yet: no history row, or every restart would look like an off/on
     this.db.prepare('INSERT INTO history (ts, entity, online, state) VALUES (?, ?, ?, ?)').run(e.changed, e.id, e.online ? 1 : 0, JSON.stringify(e.state));
   }
 

@@ -1,5 +1,5 @@
 'use strict';
-// Home app: live view of the hub over Server-Sent Events. Read-only in stage 1.
+// Home app: live view of the hub over Server-Sent Events, and the family's control of the house.
 const S = { entities: new Map(), logs: [], hosts: [], connected: false };
 // Who is looking: the hub PC is a parent; a paired phone is one family member. AS = a parent previewing someone's view.
 const ME = { paired: true, admin: true, local: true, lan: false, person: null, media: true };
@@ -15,11 +15,12 @@ const ago = ts => {
   return new Date(ts).toLocaleDateString('he-IL');
 };
 const time = ts => new Date(ts).toLocaleString('he-IL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-const CRITICAL = new Set(['router', 'mesh1', 'mesh2', 'rti', 'vitrea', 'internet']);
+const CRITICAL = new Set(['router', 'mesh1', 'mesh2', 'vitrea', 'internet']);
 const POWER = { on: 'פועל', standby: 'כבוי (המתנה)' };
 
 // ---------- navigation ----------
 let tab = location.hash.slice(1) || 'home';
+addEventListener('hashchange', () => { const t = location.hash.slice(1); if (t && t !== tab && document.getElementById('tab-' + t)) showTab(t); });
 if (tab === 'lights') tab = 'spaces';
 const PI = {
   home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
@@ -52,10 +53,10 @@ const PI = {
   save: '<path d="M5 3h11l3 3v15H5zM8 3v5h7V3M8 14h8v7H8z"/>',
 };
 const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${PI[n] || PI.light}</svg>`;
-const TITLES = { spaces: ['מרחבים', 'כל מה שיש בחדר במקום אחד: אור, תריסים, אקלים'], media: ['מדיה', ''], admin: ['ניהול', 'בני הבית, המשתמשים והמערכת — במקום אחד'], auto: ['אוטומציות ושבת', 'מה הבית עושה לבד, לפי השעון והשמש'], net: ['מערכת ומכשירים', ''], log: ['יומן הבית', 'מי הפעיל מה ומתי'], setup: ['בני הבית והרשאות', ''] };
+const TITLES = { spaces: ['מרחבים', 'כל מה שיש בחדר במקום אחד: אור, תריסים, אקלים'], media: ['מדיה', ''], admin: ['ניהול', 'בני הבית, המשתמשים והמערכת — במקום אחד'], auto: ['אוטומציות ושבת', 'מה הבית עושה לבד, לפי השעון והשמש'], net: ['מערכת ומכשירים', ''], log: ['יומן הבית', 'מי הפעיל מה ומתי'], setup: ['בני הבית והרשאות', ''], house: ['מבנה הבית', 'קומות, חדרים ומה שייך לכל חדר. מה שרשום כאן הוא מקור האמת'] };
 $('tabs').innerHTML = [['home', 'הבית'], ['spaces', 'מרחבים'], null, ['media', 'מדיה'], ['admin', 'ניהול']]
   .map(n => n ? `<button type="button" data-tab="${n[0]}">${ic(n[0])}<span>${n[1]}</span></button>` : `<button type="button" class="askbtn" id="ask" aria-label="פקודה מהירה">${ic('search')}</button>`).join('');
-const ADMIN_SUB = ['admin', 'setup', 'net', 'log', 'auto'];
+const ADMIN_SUB = ['admin', 'setup', 'net', 'log', 'auto', 'house'];
 function showTab(t) {
   tab = t;
   // the "ניהול" rail item stays lit while inside any of its sub-screens
@@ -70,6 +71,7 @@ function showTab(t) {
   if (t === 'net') { loadHosts(); loadAssets(); }
   if (t === 'setup') loadFamily();
   if (t === 'auto') loadAuto();
+  if (t === 'house') loadHouse();
   if (t === 'admin') { if (!FAM) loadFamily(); renderAdmin(); }
   if (location.hash !== `#${t}`) history.replaceState(null, '', `#${t}`);
   render();
@@ -83,7 +85,7 @@ function alerts() {
   for (const e of S.entities.values()) {
     if (!e.online && (CRITICAL.has(e.id))) out.push({ lvl: 'bad', title: `${e.name} לא מגיב`, text: `מאז ${time(e.changed)}` });
     const st = e.state || {};
-    if (e.id === 'vitrea' && st.status === 'no-credentials') out.push({ lvl: 'warn', title: 'תאורה ותריסים עוד לא מחוברים', text: 'הבקר עונה, אבל חסר משתמש ייעודי לאפליקציה בקובץ secrets.local.json.' });
+    if (e.id === 'vitrea' && st.status === 'no-credentials') out.push({ lvl: 'warn', title: 'תאורה ותריסים עוד לא מחוברים', text: 'הבקר עונה, אבל ערוץ הניהול לא מחובר. בודקים שקובץ הסיסמה של הבקר קיים במחשב הבית (config).' });
     if (e.id === 'vitrea' && st.status === 'login-failed') out.push({ lvl: 'bad', title: 'כניסה ל-Vitrea נכשלה', text: st.error });
     for (const m of st.ink || []) if (typeof m.level === 'number' && m.level >= 0 && m.level <= 10) out.push({ lvl: 'warn', title: `${e.name}: ${m.name}`, text: `נשאר ${m.level}% · כדאי להזמין חדש` });
     if (e.id === 'network' && st.newThisScan > 0) out.push({ lvl: 'warn', title: `${st.newThisScan} מכשירים חדשים התחברו לרשת`, text: 'פרטים בלשונית רשת' });
@@ -138,7 +140,7 @@ function deviceCard(e) {
     const txt = { connected: `מחובר · ${st.rooms} חדרים · ${st.keys} מפסקים`, 'no-credentials': 'הבקר עונה · ממתין למשתמש ייעודי', 'login-failed': st.error, reconnecting: 'מתחבר מחדש…', error: st.error }[st.status] || st.status;
     return card(e, `<div class="meta">${esc(txt)}</div>`);
   }
-  if (e.id === 'rti') return card(e, `<div class="meta">${e.online ? 'עונה' : 'לא מגיב'} · <a href="${esc(st.diagnostics)}" target="_blank" style="color:var(--accent)">דף אבחון</a></div>`);
+  if (e.id === 'rti') return card(e, `<div class="meta">${e.online ? 'עונה' : 'מנותק בכוונה'} · <a href="${esc(st.diagnostics)}" target="_blank" style="color:var(--accent)">דף אבחון</a></div>`);
   const meta = e.online ? (st.latencyMs !== undefined ? `זמן תגובה ${st.latencyMs} ms` : 'תקין') : `לא מגיב מאז ${time(e.changed)}`;
   return card(e, `<div class="meta">${meta}</div>`);
 }
@@ -152,7 +154,6 @@ function printerCard(e) {
 }
 
 // ---------- the house by spaces: home, spaces, moments, quick command ----------
-function isKey(e) { return e.id.startsWith('vitrea.'); }
 function greeting() { const h = new Date().getHours(); return h < 5 ? 'לילה טוב' : h < 12 ? 'בוקר טוב' : h < 17 ? 'צהריים טובים' : h < 21 ? 'ערב טוב' : 'לילה טוב'; }
 // The layout (which switch belongs to which space, and the moments) comes from the hub, already cut to what this person may see.
 let LAY = { spaces: [], moments: [] };
@@ -170,7 +171,9 @@ const inGroup = k => LAY.spaces.flatMap(s => s.items.filter(GROUPS[k].f).map(it 
 const hasKind = f => LAY.spaces.some(s => s.items.some(f));
 const vitreaOk = () => S.entities.get('vitrea')?.state?.status === 'connected';
 // favourite spaces are personal: kept on this device; until chosen, the house's suggestion
-function favNames() { try { const f = JSON.parse(localStorage.getItem('klein_fav') || 'null'); if (Array.isArray(f)) return f; } catch { /* ignore */ } return LAY.spaces.filter(s => s.fav).map(s => s.name); }
+function favNames() { try { const f = JSON.parse(localStorage.getItem('klein_fav') || 'null'); if (Array.isArray(f)) return f; } catch { /* ignore */ } const mine = ME.admin ? '' : LAY.spaces.find(s => s.name === ME.person?.name)?.floor;   // a child's own floor (where their room is) comes first
+  const own = mine ? LAY.spaces.filter(s => s.floor === mine) : [];
+  return [...own, ...LAY.spaces.filter(s => s.fav && !own.includes(s))].map(s => s.name); }
 function toggleFav(name) { const f = favNames(); localStorage.setItem('klein_fav', JSON.stringify(f.includes(name) ? f.filter(n => n !== name) : [...f, name])); render(); }
 
 function spaceTile(s) {
@@ -191,6 +194,7 @@ function renderHome() {
   $('chips').innerHTML = Object.entries(GROUPS).filter(([k]) => k !== 'heat' && k !== 'boil' || hasKind(it => k === 'boil' ? it.kind === 'boiler' : it.kind === 'switch' || it.kind === 'fan'))
     .filter(() => LAY.spaces.length).map(([k, g]) => chip(k, g.icon, c[k], g.label)).join('') + (ME.media ? chip('media', 'media', media, 'מדיה') : '');
   const ok = vitreaOk();
+  $('boilers').innerHTML = boilers().map(boilerCard).join('');
   $('moments-h').hidden = $('moments').hidden = !LAY.moments.length;
   $('moments').innerHTML = LAY.moments.map((m, i) => `<button type="button" class="moment ${ok ? '' : 'na'} ${S.pending.has('moment' + i) ? 'ran' : ''}" data-moment="${i}">${ic(m.icon)}<span>${esc(m.name)}</span></button>`).join('');
   const fav = favNames(), mine = LAY.spaces.filter(s => fav.includes(s.name));
@@ -216,12 +220,60 @@ function bellList() {
 }
 
 // ---------- tiles ----------
+// Hot water: one card per boiler on the home screen; a tap opens a dial that is turned with a finger to pick the time.
+// Switching on always carries a time, so the boiler switches itself off.
+const DIAL_MAX = 120, DIAL_STEP = 5, DIAL_START = 45;
+const boilers = () => [...new Map(LAY.spaces.flatMap(s => s.items.filter(it => it.kind === 'boiler')).map(it => [it.id, it])).values()];
+const mins = m => m >= 60 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')} שעות` : `${m} דק׳`;
+const boilState = it => { const e = live(it), st = e?.state || {}, dead = !e || e.online === false || !vitreaOk(); return { e, dead, on: !dead && !!st.on, left: st.minutesLeft || 0 }; };
+function boilerCard(it) {
+  const { e, dead, on, left } = boilState(it);
+  const txt = !e || !vitreaOk() ? 'לא מחובר כרגע' : dead ? 'אין קשר למתג' : on ? (left ? `פועל · נכבה בעוד ${mins(left)}` : 'פועל') : 'כבוי';
+  const btn = dead ? '' : on ? `<button type="button" class="pbtn solid" data-boil="${esc(it.id)}|0">כיבוי</button>` : `<button type="button" class="pbtn" data-boilopen="${esc(it.id)}">הפעלה</button>`;
+  return `<div class="boil ${on ? 'on' : ''} ${dead ? 'na' : ''} ${S.pending.has(it.id) ? 'pend' : ''}"><button type="button" class="bh" ${dead ? 'disabled' : `data-boilopen="${esc(it.id)}"`} aria-label="${esc(it.name)}: בחירת זמן">${ic('boiler')}<div><b>${esc(it.name)}</b><span>${txt}</span></div></button><div class="bb">${btn}</div></div>`;
+}
+async function boil(id, min) {
+  const e = S.entities.get(id);
+  if (!e) return toast('התאורה והתריסים לא מחוברים כרגע');
+  if (await (min ? command(id, 'on', min) : command(id, 'off'))) { toast(min ? `${e.name}: פועל ל-${mins(min)}` : `${e.name}: כובה`, true); if (SHEET?.type === 'timer') closeSheet(); }
+}
+// the dial: a full turn is DIAL_MAX minutes, clockwise from the top
+let dial = null;
+const dialGeo = min => { const f = Math.min(.9999, min / DIAL_MAX), a = f * 2 * Math.PI, r = 104, c = 130, x = (c + r * Math.sin(a)).toFixed(1), y = (c - r * Math.cos(a)).toFixed(1); return { x, y, d: `M${c} ${c - r}A${r} ${r} 0 ${f > .5 ? 1 : 0} 1 ${x} ${y}` }; };
+const endAt = min => new Date(Date.now() + min * 60000).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
+function dialHtml(min, on) {
+  const g = dialGeo(min), ticks = Array.from({ length: 12 }, (_, i) => { const a = i / 12 * 2 * Math.PI, s = Math.sin(a), c = Math.cos(a); return `<line x1="${(130 + 84 * s).toFixed(1)}" y1="${(130 - 84 * c).toFixed(1)}" x2="${(130 + 90 * s).toFixed(1)}" y2="${(130 - 90 * c).toFixed(1)}"/>`; }).join('');
+  return `<div class="dialw ${on ? 'on' : ''}"><svg viewBox="0 0 260 260" id="dial" role="slider" tabindex="0" aria-label="משך ההפעלה בדקות" aria-valuemin="${DIAL_STEP}" aria-valuemax="${DIAL_MAX}" aria-valuenow="${min}"><circle class="dt" cx="130" cy="130" r="104"/><g class="dm">${ticks}</g><path class="da" id="dial-a" d="${g.d}"/><circle class="dk" id="dial-k" cx="${g.x}" cy="${g.y}" r="15"/></svg><div class="dc"><b id="dial-n">${min}</b><span>דקות</span><em id="dial-e">נכבה ב-${endAt(min)}</em></div></div>`;
+}
+function setDial(min) {
+  min = Math.max(DIAL_STEP, Math.min(DIAL_MAX, Math.round(min / DIAL_STEP) * DIAL_STEP));
+  if (!SHEET || SHEET.type !== 'timer') return;
+  SHEET.min = min; SHEET.touched = true;
+  const g = dialGeo(min), k = $('dial-k');
+  if (!k) return;
+  $('dial-a').setAttribute('d', g.d); k.setAttribute('cx', g.x); k.setAttribute('cy', g.y);
+  $('dial').setAttribute('aria-valuenow', min); $('dial-n').textContent = min; $('dial-e').textContent = 'נכבה ב-' + endAt(min);
+  const go = $('dial-go'); if (go) go.hidden = false;
+}
+function dialMove(e) {
+  const r = $('dial').getBoundingClientRect(), a = Math.atan2(e.clientX - (r.left + r.width / 2), r.top + r.height / 2 - e.clientY);
+  let f = (a < 0 ? a + 2 * Math.PI : a) / (2 * Math.PI);
+  const prev = SHEET.min / DIAL_MAX;                       // do not jump across the top: stop at the ends instead
+  if (dial.moved && prev > .75 && f < .25) f = 1; else if (dial.moved && prev < .25 && f > .75) f = 0;
+  dial.moved = true; setDial(f * DIAL_MAX);
+}
+document.addEventListener('pointerdown', e => { if (e.target.closest?.('#dial')) { dial = { moved: false }; dialMove(e); e.preventDefault(); } });
+document.addEventListener('pointermove', e => { if (dial) dialMove(e); });
+const endDial = () => { if (dial) { dial = null; dragged = true; setTimeout(() => { dragged = false; }, 60); } };
+document.addEventListener('pointerup', endDial); document.addEventListener('pointercancel', endDial);
+document.addEventListener('keydown', e => { if (e.target.id !== 'dial') return; const d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); setDial(SHEET.min + d * DIAL_STEP); } });
 function itemTile(it) {
   const e = live(it), st = e?.state || {}, pend = S.pending.has(it.id) ? ' pend' : '';
-  const icon = it.kind === 'light' ? 'light' : it.kind;
-  if (!e || it.kind === 'button' || e.online === false) return `<div class="tile na" ${e ? '' : `data-it="${esc(it.id)}"`}><span class="r1"><span class="tn">${esc(it.name)}</span>${ic(icon)}</span><span class="ts">${!e ? 'לא מחובר' : it.kind === 'button' ? 'מהמפסק בקיר' : 'אין קשר למתג'}</span></div>`;
+  const icon = it.kind === 'light' ? 'light' : it.kind === 'button' && it.name.includes('מזגן') ? 'ac' : it.kind;
+  if (!e || e.online === false) return `<div class="tile na" ${e ? '' : `data-it="${esc(it.id)}"`}><span class="r1"><span class="tn">${esc(it.name)}</span>${ic(icon)}</span><span class="ts">${!e ? 'לא מחובר' : 'אין קשר למתג'}</span></div>`;
   const dim = !!st.dimmable, lvl = st.on && st.level > 0 && st.level <= 100 ? st.level : 0;
-  const txt = st.on ? (dim && lvl ? `${lvl}%` : it.kind === 'light' ? 'דולק' : 'פועל') : 'כבוי';
+  const gas = it.kind === 'button' && it.name.includes('קמין');   // this key only opens the gas valve; lighting is done with the fireplace's own remote
+  const txt = gas ? (st.on ? 'ברז הגז פתוח' : 'ברז הגז סגור') : st.on ? (dim && lvl ? `${lvl}%` : it.kind === 'light' ? 'דולק' : st.minutesLeft ? `פועל · ${st.minutesLeft} דק׳` : 'פועל') : 'כבוי';
   return `<button type="button" class="tile ${st.on ? 'on' : ''} ${dim ? 'dim' : ''}${pend}" data-it="${esc(it.id)}">${dim ? `<span class="fill" style="width:${st.on ? lvl || 100 : 0}%"></span>` : ''}<span class="r1"><span class="tn">${esc(it.name)}</span>${ic(icon)}</span><span class="ts">${txt}${dim ? ' · גרירה לעמעום' : ''}</span></button>`;
 }
 function blindRow(it) {
@@ -233,10 +285,10 @@ function blindRow(it) {
 
 // ---------- sheets ----------
 let SHEET = null, drag = null;
-function openSheet(type, id) { SHEET = { type, id }; const el = $('sheet'); el.innerHTML = ''; el.className = 'sheet on ' + type; renderSheet(); el.scrollTop = 0; $('veil').classList.add('on'); }
+function openSheet(type, id) { SHEET = { type, id }; const el = $('sheet'); el.innerHTML = ''; el.className = 'sheet on sh-' + type; renderSheet(); el.scrollTop = 0; $('veil').classList.add('on'); }
 function closeSheet() { SHEET = null; $('sheet').classList.remove('on'); $('veil').classList.remove('on'); }
 function renderSheet() {
-  if (!SHEET || drag) return;
+  if (!SHEET || drag || dial) return;
   const el = $('sheet'), top = el.scrollTop, head = (h, p, btn = '') => `<div class="grab"></div><div class="shead"><div><h3>${h}</h3>${p ? `<p>${p}</p>` : ''}</div>${btn}</div>`;
   if (SHEET.type === 'space') {
     const s = LAY.spaces.find(x => x.name === SHEET.id);
@@ -248,6 +300,15 @@ function renderSheet() {
       + (li.length ? `<div class="sec">תאורה</div><div class="tiles">${li.map(itemTile).join('')}</div>` : '')
       + (bl.length ? `<div class="sec">תריסים ווילונות</div>${bl.map(blindRow).join('')}` : '')
       + (cl.length ? `<div class="sec">אקלים ומים חמים</div><div class="tiles">${cl.map(itemTile).join('')}</div>` : '');
+  } else if (SHEET.type === 'timer') {
+    const it = boilers().find(x => x.id === SHEET.id);
+    if (!it) return closeSheet();
+    const { dead, on, left } = boilState(it);
+    if (SHEET.min == null) SHEET.min = DIAL_START;
+    const min = SHEET.touched || !on ? SHEET.min : Math.max(1, Math.min(DIAL_MAX, left));
+    el.innerHTML = head(esc(it.name), dead ? 'לא מחובר כרגע' : on ? `פועל · נכבה בעוד ${mins(left)}` : 'כבוי')
+      + dialHtml(min, on) + `<p class="dhint">מסובבים את העיגול עם האצבע כדי לבחור כמה זמן</p>`
+      + `<div class="dbtns">${on ? `<button type="button" class="pbtn" data-boil="${esc(it.id)}|0">כיבוי</button>` : ''}<button type="button" class="pbtn solid" id="dial-go" data-boil="${esc(it.id)}|go" ${dead ? 'disabled' : ''} ${on && !SHEET.touched ? 'hidden' : ''}>${on ? 'עדכון הזמן' : 'הפעלה'}</button></div>`;
   } else if (SHEET.type === 'chip') {
     const g = GROUPS[SHEET.id], list = inGroup(SHEET.id);
     el.innerHTML = head(g.title, list.length ? `${list.length} בכל הבית` : 'אין כרגע', list.length ? `<button type="button" class="pbtn solid" data-chipoff="${SHEET.id}">${SHEET.id === 'blinds' ? 'סגירת הכול' : 'כיבוי הכול'}</button>` : '')
@@ -258,11 +319,11 @@ function renderSheet() {
     const hits = [
       ...LAY.moments.map((m, i) => ({ t: m.name, d: 'רגע', i: m.icon, a: `data-moment="${i}"`, e: 'הפעלה', top: 1 })),
       ...LAY.spaces.map(s => ({ t: s.name, d: s.floor, i: 'spaces', a: `data-space="${esc(s.name)}"`, e: 'פתיחה' })),
-      ...LAY.spaces.flatMap(s => s.items.filter(it => it.kind !== 'button').map(it => it.kind === 'blind'
+      ...LAY.spaces.flatMap(s => s.items.map(it => it.kind === 'blind'
         ? { t: it.name, d: s.name, i: 'blind', on: isOpen(it), a: `data-bl="${esc(it.id)}|${isOpen(it) ? 'close' : 'open'}"`, e: isOpen(it) ? 'סגירה' : 'פתיחה' }
         : { t: it.name, d: s.name, i: it.kind, on: isOn(it), a: `data-it="${esc(it.id)}"`, e: isOn(it) ? 'כיבוי' : 'הדלקה' })),
       ...(ME.media ? [...S.entities.values()].filter(e => e.group === 'media').map(e => ({ t: e.name, d: 'מדיה', i: 'media', on: e.state?.power === 'on', a: 'data-go="media"', e: 'פתיחה' })) : []),
-      ...(ME.admin ? [['משפחה והרשאות', 'setup'], ['רשת וציוד', 'net'], ['יומן הבית', 'log'], ['שעון שבת ותזמונים', 'auto']].map(r => ({ t: r[0], d: 'ניהול', i: r[1], a: `data-go="${r[1]}"`, e: 'פתיחה' })) : []),
+      ...(ME.admin ? [['משפחה והרשאות', 'setup'], ['מבנה הבית', 'house'], ['רשת וציוד', 'net'], ['יומן הבית', 'log'], ['שעון שבת ותזמונים', 'auto']].map(r => ({ t: r[0], d: 'ניהול', i: r[1], a: `data-go="${r[1]}"`, e: 'פתיחה' })) : []),
     ].filter(h => !qv ? h.top : (h.t + ' ' + h.d).includes(qv)).slice(0, 14);
     $('results').innerHTML = hits.map(h => `<button type="button" class="res ${h.on ? 'on' : ''}" ${h.a}>${ic(h.i)}<div><b>${esc(h.t)}</b><span>${esc(h.d)}</span></div><em>${h.e}</em></button>`).join('') || `<p class="none">${qv ? 'לא נמצא' : 'מקלידים שם של חדר, אור, תריס או מכשיר'}</p>`;
     return;
@@ -285,7 +346,8 @@ async function toggleItem(id) {
   const e = S.entities.get(id);
   if (!e) return toast('התאורה והתריסים לא מחוברים כרגע');
   const was = !!e.state?.on;
-  if (await command(id, was ? 'off' : 'on')) toast(`${e.name}: ${was ? 'כובה' : 'הודלק'}`, true, () => command(id, was ? 'on' : 'off'));
+  const gas = e.kind === 'button' && e.name.includes('קמין');
+  if (await command(id, was ? 'off' : 'on')) toast(`${e.name}: ${gas ? (was ? 'ברז הגז נסגר' : 'ברז הגז נפתח') : was ? 'כובה' : 'הודלק'}`, true, () => command(id, was ? 'on' : 'off'));
 }
 async function turnOff(list, done) {
   let n = 0;
@@ -298,7 +360,9 @@ async function runMoment(i) {
   if (!vitreaOk()) return toast('התאורה והתריסים לא מחוברים כרגע');
   S.pending.add('moment' + i); render();
   let ok = true;
-  for (const id of m.steps) ok = await command(id, 'run') && ok;
+  // only what actually needs it: a light that is on, a blind that is open
+  const need = st => { const e = S.entities.get(st.id), s = e?.state || {}; return st.action === 'run' || (e && e.online !== false && (st.action === 'off' ? !!s.on : st.action === 'close' ? (s.position ?? 100) > 0 : true)); };
+  for (const st of m.steps.filter(need)) ok = await command(st.id, st.action) && ok;
   S.pending.delete('moment' + i); render();
   if (ok) toast(`"${m.name}" הופעל`, true);
 }
@@ -311,7 +375,7 @@ document.addEventListener('click', e => {
   if (t('#veil')) return closeSheet();
   if (t('#ask')) return openSheet('ask');
   if (t('#bell')) return openSheet('alerts');
-  if (t('#meb')) return openSheet('me');
+  if (t('#meb')) return ME.admin ? showTab('admin') : openSheet('me');   // a parent goes straight to the console; a child sees what is shared
   if (b = t('[data-go]')) { closeSheet(); return showTab(b.dataset.go); }
   if (b = t('[data-fav]')) { toggleFav(b.dataset.fav); return renderSheet(); }
   if (b = t('[data-pw]')) { const s = LAY.spaces.find(x => x.name === b.dataset.pw); return turnOff(s.items.filter(isOn), `${s.name}: הכול כובה`); }
@@ -319,6 +383,8 @@ document.addEventListener('click', e => {
   if (b = t('[data-chipoff]')) return turnOff(inGroup(b.dataset.chipoff).map(r => r.it), 'בוצע בכל הבית');
   if (b = t('[data-moment]')) { if (SHEET?.type === 'ask') closeSheet(); return runMoment(+b.dataset.moment); }
   if (b = t('[data-bl]')) { const [id, act] = b.dataset.bl.split('|'); return S.entities.get(id) ? command(id, act) : toast('התאורה והתריסים לא מחוברים כרגע'); }
+  if (b = t('[data-boil]')) { const [id, min] = b.dataset.boil.split('|'); return boil(id, min === 'go' ? SHEET.min : +min); }
+  if (b = t('[data-boilopen]')) return openSheet('timer', b.dataset.boilopen);
   if (b = t('[data-it]')) return toggleItem(b.dataset.it);
   if (b = t('[data-chip]')) return b.dataset.chip === 'media' ? showTab('media') : openSheet('chip', b.dataset.chip);
   if (b = t('[data-space]')) return openSheet('space', b.dataset.space);
@@ -414,6 +480,67 @@ function renderLog() {
     : '<div class="empty">אין אירועים עדיין.</div>';
 }
 
+// ---------- house structure (parents): floors -> spaces -> what is in each; names and places are set here ----------
+const KIND = { light: 'אור', blind: 'תריס / וילון', boiler: 'דוד', fan: 'מאוורר', button: 'מתג', switch: 'מפסק' };
+let HOUSE = null, houseOpen = '', houseAdd = '';
+async function loadHouse() { try { HOUSE = await (await fetch('/api/house')).json(); } catch { return; } render(); }
+async function housePost(op, body) {
+  try {
+    const r = await (await fetch('/api/house/' + op, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
+    if (!r.ok) { toast(r.error || 'השמירה נכשלה'); return false; }
+  } catch { toast('אין חיבור לשרת הבית'); return false; }
+  await loadHouse(); loadSpaces();
+  return true;
+}
+function houseEditor(s, floors, names) {
+  const loose = s.floor === 'עוד';   // a controller room nobody placed yet: its items can be moved out, nothing else
+  const opt = (v, cur) => `<option${v === cur ? ' selected' : ''}>${esc(v)}</option>`;
+  return `<div class="card setup profile hedit">
+    <div class="h">${esc(s.name)}</div>
+    ${loose ? '<div class="meta small">חדר מהבקר שעוד לא שויך. אפשר להעביר את הפריטים שלו למרחב אחר.</div>' : `<form data-hrename="${esc(s.name)}" autocomplete="off"><div class="two">
+      <label>שם המרחב<input name="name" value="${esc(s.name)}" required maxlength="30" dir="auto"></label>
+      <label>קומה<select data-hfloor="${esc(s.name)}">${floors.map(f => opt(f, s.floor)).join('')}</select></label></div>
+      <button type="submit">שמירת השם</button></form>`}
+    <div class="hitems">${s.items.map(it => `<div class="prow"><span>${esc(it.name)}<small>${KIND[it.kind] || ''}</small></span>
+      <select data-hmove="${esc(it.name)}" aria-label="העברת ${esc(it.name)} למרחב אחר"><option value="">נמצא כאן</option>${names.filter(n => n !== s.name).map(n => `<option value="${esc(n)}">העברה אל ${esc(n)}</option>`).join('')}</select></div>`).join('')
+      || '<div class="meta small">אין כאן פריטים. כדי להוסיף, פותחים את המרחב שבו הפריט נמצא ומעבירים אותו לכאן.</div>'}</div>
+    ${!loose && !s.items.length ? `<div class="rowbtns"><button type="button" class="ghost danger" data-hdel="${esc(s.name)}">מחיקת המרחב</button></div>` : ''}
+  </div>`;
+}
+function renderHouse() {
+  const el = $('house');
+  if (!el || !HOUSE) return;
+  if (el.contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName)) return;   // not while someone is typing or choosing
+  const floors = [...new Set(HOUSE.spaces.map(s => s.floor))];
+  const real = floors.filter(f => f !== 'עוד'), names = HOUSE.spaces.filter(s => s.floor !== 'עוד').map(s => s.name);
+  el.innerHTML = floors.map(f => {
+    const list = HOUSE.spaces.filter(s => s.floor === f), open = list.find(s => s.name === houseOpen);
+    return `<section class="hfloor"><h2>${f === 'עוד' ? 'עוד לא שויך' : esc(f)}<span>${list.length} מרחבים</span></h2>
+      <div class="hrooms">${list.map(s => `<button type="button" class="hroom${s.name === houseOpen ? ' on' : ''}${s.items.length ? '' : ' empty'}" data-hroom="${esc(s.name)}" aria-expanded="${s.name === houseOpen}"><b>${esc(s.name)}</b><span>${s.items.length ? s.items.length + ' פריטים' : 'ריק'}</span></button>`).join('')}
+      ${f === 'עוד' ? '' : `<button type="button" class="hroom add" data-hadd="${esc(f)}">+ מרחב חדש</button>`}</div>
+      ${houseAdd === f ? `<form class="card setup profile hedit" data-hnew="${esc(f)}" autocomplete="off"><label>שם המרחב החדש ב${esc(f)}<input name="name" required maxlength="30" dir="auto"></label><button type="submit">הוספה</button></form>` : ''}
+      ${open ? houseEditor(open, real, names) : ''}</section>`;
+  }).join('');
+}
+$('house').addEventListener('click', e => {
+  const r = e.target.closest('[data-hroom]'), a = e.target.closest('[data-hadd]'), d = e.target.closest('[data-hdel]');
+  if (r) { houseOpen = houseOpen === r.dataset.hroom ? '' : r.dataset.hroom; houseAdd = ''; render(); }
+  else if (a) { houseAdd = houseAdd === a.dataset.hadd ? '' : a.dataset.hadd; houseOpen = ''; render(); }
+  else if (d && confirm(`למחוק את "${d.dataset.hdel}"?`)) { houseOpen = ''; housePost('remove', { space: d.dataset.hdel }); }
+});
+$('house').addEventListener('change', async e => {
+  const m = e.target.closest('[data-hmove]'), f = e.target.closest('[data-hfloor]');
+  if (m && m.value) { const item = m.dataset.hmove, to = m.value; m.blur(); if (await housePost('move', { item, space: to })) toast(`${item} עבר אל ${to}`, true); }
+  else if (f) { const space = f.dataset.hfloor, floor = f.value; f.blur(); await housePost('floor', { space, floor }); }
+});
+$('house').addEventListener('submit', async e => {
+  e.preventDefault();
+  const fm = e.target, name = fm.elements.name.value.trim();
+  document.activeElement?.blur();
+  if (fm.dataset.hnew) { houseAdd = ''; if (await housePost('add', { name, floor: fm.dataset.hnew })) { houseOpen = name; render(); } }
+  else if (fm.dataset.hrename && name !== fm.dataset.hrename && await housePost('rename', { space: fm.dataset.hrename, name })) { houseOpen = name; render(); }
+});
+
 // ---------- admin console: one place for household, users and the system (parents only) ----------
 function renderAdmin() {
   const hub = $('admin-hub');
@@ -433,6 +560,7 @@ function renderAdmin() {
   const nav = (go, icon, title, sub) => `<button type="button" class="srow go" data-go="${go}">${ic(icon)}<div class="rn"><b>${esc(title)}</b><span>${esc(sub)}</span></div></button>`;
   const cards = [
     nav('setup', 'users', 'בני הבית, משתמשים והרשאות', people != null ? `${people} בני בית · ${kids} ילדים · כרטיסים, ניידים, מה כל אחד רואה` : 'כרטיסים, ניידים, הרשאות פר-אדם'),
+    nav('house', 'home', 'מבנה הבית', 'קומות, חדרים, שמות ומה שייך לאן'),
     nav('net', 'system', 'המערכת והמכשירים', 'בקר התאורה, מקלטים, ראוטרים ורישום הציוד'),
     nav('auto', 'auto', 'אוטומציות ושבת', 'שעון שבת, תזמונים, כיבוי אוטומטי'),
     nav('log', 'log', 'יומן הבית', 'מי הפעיל מה ומתי'),
@@ -450,8 +578,11 @@ function renderSetup() {
   const txt = { connected: `<span class="ok-text">מחובר</span> · ${st.rooms} חדרים · ${st.keys} מפסקים`, 'no-credentials': 'עוד לא הוגדר משתמש', 'login-failed': `<span class="bad-text">${esc(st.error)}</span>`, reconnecting: 'מתחבר מחדש…', error: esc(st.error) }[st.status] || esc(st.status || '–');
   $('vstatus').innerHTML = `מצב: ${txt}`;
   const local = ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname);
-  $('vform').hidden = !local;
-  if (!local) $('vres').textContent = 'את פרטי ההתחברות מזינים רק מהמחשב שעליו רץ השרת.';
+  // the controller is reached over the admin channel; the old app-user login is only a fallback when that channel is down
+  // (and every failed login there lengthens the controller's lock), so it stays hidden while the house is connected
+  const linked = st.status === 'connected';
+  $('vform').hidden = !local || linked;
+  $('vres').textContent = linked ? '' : local ? '' : 'את פרטי ההתחברות מזינים רק מהמחשב שעליו רץ השרת.';
 }
 
 $('vform').addEventListener('submit', async ev => {
@@ -475,7 +606,7 @@ function render() {
     if (!ME.paired) return;
     $('sub').textContent = S.connected ? `מעודכן · ${new Date().toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })}` : 'אין חיבור לשרת הבית · מנסה שוב…';
     $('live').classList.toggle('off', !S.connected);
-    ({ home: renderHome, spaces: renderSpaces, media: renderMedia, net: renderNet, log: renderLog, setup: renderSetup, admin: renderAdmin, auto: () => {} }[tab] || renderHome)();
+    ({ home: renderHome, spaces: renderSpaces, media: renderMedia, net: renderNet, log: renderLog, setup: renderSetup, admin: renderAdmin, house: renderHouse, auto: () => {} }[tab] || renderHome)();
     renderChrome();
   });
 }
@@ -518,7 +649,7 @@ function applyRole() {
   // the nav rail carries only everyday tabs + the admin gate; the management screens
   // (setup/net/log/auto) live inside the admin console and are reached from it.
   const hide = { media: !ME.media, admin: !ME.admin };
-  const adminOnly = ['admin', 'setup', 'net', 'log', 'auto'];
+  const adminOnly = ADMIN_SUB;
   document.querySelectorAll('#tabs button[data-tab]').forEach(b => { b.hidden = !!hide[b.dataset.tab]; });
   if (hide[tab] || (!ME.admin && adminOnly.includes(tab))) showTab('home');
   $('asbar').hidden = !AS;
@@ -557,7 +688,6 @@ const post = async (path, body) => {
 };
 const age = birth => { if (!birth) return null; const b = new Date(birth), n = new Date(); let a = n.getFullYear() - b.getFullYear(); if (n < new Date(n.getFullYear(), b.getMonth(), b.getDate())) a--; return a; };
 const sw = (on, attrs) => `<button type="button" class="sw${on ? ' on' : ''}" role="switch" aria-checked="${on}" ${attrs}><i></i></button>`;
-const KIND = { light: 'אור', blind: 'תריס', scene: 'רגע', boiler: 'דוד', fan: 'מאוורר', button: 'כפתור', switch: 'מתג' };
 
 async function loadFamily() {
   if (!ME.admin || AS) return;
@@ -922,7 +1052,8 @@ $('shab').addEventListener('submit', async e => {
 function ruleWhen(r) {
   const days = r.days.length ? 'בימים ' + r.days.map(d => DAYS[d]).join(' ') : 'כל יום';
   if (r.trigger === 'after-on') return `נכבה לבד ${r.minutes} דקות אחרי שנדלק`;
-  if (r.trigger === 'time') return `${days} בשעה <bdi dir="ltr">${esc(r.time)}</bdi>`;
+  const run = r.action === 'on' && AUTO?.targets.find(t => t.id === r.entity)?.kind === 'boiler' ? ` · פועל ${r.minutes} דק׳ ונכבה לבד` : '';
+  if (r.trigger === 'time') return `${days} בשעה <bdi dir="ltr">${esc(r.time)}</bdi>${run}`;
   const base = r.trigger === 'sunrise' ? 'הזריחה' : 'השקיעה';
   return `${days}, ${r.offset ? Math.abs(r.offset) + ' דקות ' + (r.offset < 0 ? 'לפני ' : 'אחרי ') : 'עם '}${base}`;
 }
@@ -941,6 +1072,8 @@ function autoForm(r) {
     ${trig === 'after-on' ? `<label>כמה דקות אחרי ההדלקה<input data-s="minutes" type="number" inputmode="numeric" min="1" max="720" value="${r.minutes || 60}"></label>
       <div class="meta small">חל על כל הדלקה, גם מהמפסק בקיר.</div>` : `
     <label>פעולה<select data-s="action">${Object.entries(acts).map(([k, v]) => opt(k, v, r.action)).join('')}</select></label>
+    ${target?.kind === 'boiler' && (acts[r.action] ? r.action : Object.keys(acts)[0]) === 'on' ? `<label>כמה זמן הדוד יפעל<select data-s="minutes">${[15, 20, 30, 45, 60, 90, 120, 180, 240].map(m => opt(m, m < 60 ? m + ' דקות' : m === 60 ? 'שעה' : m === 90 ? 'שעה וחצי' : m / 60 + ' שעות', Number(r.minutes) || 60)).join('')}</select></label>
+      <div class="meta small">הדוד נכבה לבד בסוף הזמן, גם אם מישהו הדליק אותו קודם.</div>` : ''}
     ${trig === 'time' ? `<label>שעה<input data-s="time" type="time" value="${esc(r.time || '07:00')}" required></label>`
       : `<label>הפרש בדקות (מינוס = לפני, 0 = בדיוק)<input data-s="offset" type="number" inputmode="numeric" min="-180" max="180" value="${r.offset || 0}" dir="ltr"></label>
          <div class="meta small">היום: זריחה <bdi dir="ltr">${hm(AUTO.sun.sunrise)}</bdi> · שקיעה <bdi dir="ltr">${hm(AUTO.sun.sunset)}</bdi>. מתעדכן לבד כל יום.</div>`}
@@ -980,7 +1113,7 @@ $('auto').addEventListener('click', async e => {
 });
 $('auto').addEventListener('change', e => {
   // choosing another item or another "when" changes which fields the form needs
-  if (!e.target.matches('[data-s="entity"], [data-s="trigger"]')) return;
+  if (!e.target.matches('[data-s="entity"], [data-s="trigger"], [data-s="action"]')) return;
   const form = e.target.closest('form.sform'), b = readRule(form);
   const i = AUTO.rules.findIndex(r => r.id === b.id);
   const draft = { ...(i >= 0 ? AUTO.rules[i] : {}), ...b, minutes: Number(b.minutes) || 60, offset: Number(b.offset) || 0 };
@@ -996,7 +1129,7 @@ $('auto').addEventListener('submit', async e => {
 async function start() {
   await loadMe();
   setInterval(loadMe, 60000);      // keeps the Shabbat notice and the person's rights up to date
-  showTab(['home', 'spaces', 'media', 'admin', 'auto', 'net', 'log', 'setup'].includes(tab) ? tab : 'home');
+  showTab(['home', 'spaces', 'media', ...ADMIN_SUB].includes(tab) ? tab : 'home');
   if (ME.paired) connect();
 }
 start();

@@ -4,11 +4,11 @@
 
 | פורט | למי | אימות | מה אפשר |
 |---|---|---|---|
-| 11503 | אפליקציית הטלפון ("VTP") | כן (משתמש+סיסמה) | שליטה מלאה — זה מה שהשרת שלנו משתמש בו |
-| 11501 | כלי הגדרות / בקרה ("VTU") | login לאדמין נדרש לכתיבה ולפרטים | קריאות סיכום פתוחות בלי אימות |
+| 11501 | כלי הגדרות / בקרה ("VTU") | login לאדמין נדרש לכתיבה ולפרטים | **זה מה שהשרת שלנו משתמש בו מאז 9.12.2026**: קריאה חיה ושליטה בכל סוגי המקשים |
+| 11503 | אפליקציית הטלפון ("VTP") | כן (משתמש+סיסמה) | שליטה מלאה; היה בשימוש עד 8.12.2026, היום גיבוי בלבד |
 | 11502 | מערכות בקרה (RTI/Control4/HA) | **אין** | שליטה ASCII + קריאת פרמטרים |
 
-## 11503 — פרוטוקול האפליקציה (VTP) — בשימוש מלא אצלנו
+## 11503 — פרוטוקול האפליקציה (VTP) — היסטורי, לא בשימוש שוטף
 - Frame: `56 54 50 3E` (יוצא) / `56 54 50 3C` (נכנס), opcode, len(בايט אחד = payload+2), msgId, payload, checksum (סכום כל הקודמים mod 256).
 - התחברות (op 0x01): שם משתמש וסיסמה, כל אחד באורך בايט אחד + טקסט UTF-16LE. הצלחה = הד של op 0x01 עם אסימון 4 בايט, או ACK (op 0x00) עם קוד 0.
 - גרסת הבקר שהוחזרה: 6.3.2.
@@ -38,6 +38,7 @@
   - `H:NALL:G` החזיר פעם אירוע אחד ופעם רק `OK`.
 
 ## ניהול משתמשים — איפה זה עומד
+> **עודכן 9.12.2026:** פרטי האדמין של 11501 נמצאים (בקובץ מקומי במחשב הבית בלבד), והשרת עובד דרכו. החלק שלמטה מתאר את המצב ב-6.12.2026.
 - **לא קיים בשום פרוטוקול פתוח.** זה חי רק בכלי ההגדרות הקנייני של Vitrea.
 - ב-11501 יש כנראה פקודות כאלה, אבל הן חסומות מאחורי login אדמין/מתקין שאין לנו. Eyal (משתמש אפליקציה) נדחה שם.
 - **נעילה (6.12.2026):** אחרי ניסיונות כניסה רבים, כל כניסה ל-11503 נדחית בקוד 2, גם אחרי 25 דקות בלי ניסיונות. ראו `decisions.md`.
@@ -74,6 +75,14 @@ The adapter uses it only for keys of kind light that are not dimmable, only for 
 whose switch has no radio contact. The key is read back 0.5 s later. Dimmers, blinds, boilers, heaters and
 scenarios still answer "not checked yet" until each was verified on the real house.
 Verified live on node 25 (guest toilet), seen by Maya.
+
+### Stage 3 (2026-12-09): every key kind
+
+Superseding stage 2: the adapter now sends SetKeyStatus for every key kind (see `adminCommand` in `hub/src/adapters/vitrea.ts`):
+toggle / dual-pole / AC: `O`/`F`; dimmer: `O` + ratio 1-100, `F` for 0; blind and curtain: `O` + 100 (open), 0 (close), 255 (stop) or a position;
+boiler: `O`, ratio 0, timer in seconds (5-240 min), `F` to stop. Verified on a real device: plain light (node 25) and the parents' boiler (node 12).
+Not yet seen on the real house: dimmer drag, blind/curtain, AC, fireplace gas valve.
+Controller scenarios are not run: SetScenarioStatus takes a number, and the numbers on this channel cannot be matched to the names.
 
 ### Replaced switches (2026-12-09)
 

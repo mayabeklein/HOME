@@ -1,5 +1,5 @@
 # Installs / updates the home hub on this PC (no admin needed).
-#   - copies hub/, app/, config/home.json to %USERPROFILE%\HomeHub  (data\ and config\secrets.local.json are never overwritten)
+#   - copies hub/, app/, config/home.json, config/spaces.json to %USERPROFILE%\HomeHub  (data\ and config\secrets.local.json are never overwritten)
 #   - registers a Scheduled Task "HomeHub" that starts at logon, hidden; ops\run-hub.ps1 restarts the hub if it ever exits
 #   - registers a nightly backup task "HomeHub-Backup" (03:30)
 #   - on AC power: never sleep, closing the lid does nothing (the PC is the house hub)
@@ -20,6 +20,7 @@ foreach ($d in 'hub', 'app') {
   Copy-Item "$src\$d" "$dst\$d" -Recurse
 }
 Copy-Item "$src\config\home.json" "$dst\config\home.json" -Force
+Copy-Item "$src\config\spaces.json" "$dst\config\spaces.json" -Force
 Copy-Item "$src\config\secrets.example.json" "$dst\config\secrets.example.json" -Force
 Copy-Item "$src\ops\backup.ps1", "$src\ops\backup-db.mjs", "$src\ops\run-hub.ps1" "$dst\ops\" -Force
 if (-not (Test-Path "$dst\config\secrets.local.json")) {

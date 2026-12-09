@@ -8,3 +8,15 @@ node_modules/
 # never commit the admin-password helper file (plain text, local only)
 config/vitrea-admin-pass.txt
 *-pass.txt
+
+# secrets and local-only files
+config/secrets*.json
+!config/secrets.example.json
+config/*pass*.txt
+*.vbkp
+*.rti
+*.log
+*.tmp
+*.pause
+.claude/settings.local.json
+Thumbs.db

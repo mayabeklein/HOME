@@ -31,6 +31,8 @@ const CATEGORY: Record<number, { kind: string; dimmable?: boolean }> = {
 };
 
 export const SCENES_ROOM = 'תרחישים';
+const BOILER_DEFAULT_MIN = 60, BOILER_MAX_MIN = 240;
+
 export type CatalogItem = { id: string; name: string; kind: string; room: string; dimmable: boolean };
 const usableKey = (k: { cls: number; category: number; name: string }) =>
   k.cls === 255 && k.category !== 0 && !/^N\d+-\d+( Pair)?$|^NA$/.test((k.name ?? '').trim());
@@ -158,6 +160,8 @@ export class VitreaAdapter implements Adapter {
   start(ctx: HubContext): void {
     this.ctx = ctx;
     const file = join(ctx.dataDir, 'vitrea-map.json');
+    // The controller's scenarios cannot be run over the admin channel, so they are not offered there (moments are KLEIN's own).
+    this.noScenes = !!this.d.adminPort && existsSync(join(ctx.dataDir, '..', 'config', 'vitrea-admin-pass.txt'));
     if (existsSync(file)) {
       try { const m = JSON.parse(readFileSync(file, 'utf8')); if (m.version === 2) { this.map = m; this.publish(); } } catch { /* rebuilt on the next connection */ }
     }
@@ -207,7 +211,9 @@ export class VitreaAdapter implements Adapter {
       if (now !== undefined && !ks.every(k => keys.some(x => x.node === now && x.akey === k.akey))) { skipped++; continue; }
       ks.forEach((k, i) => this.adminIndex.set(`${now ?? id}:${k.akey}`, { node: id, key: i }));
     }
-    ctx.log(skipped ? 'warn' : 'info', 'vitrea', `ערוץ הניהול: ${this.adminIndex.size} מקשים במעקב${skipped ? ` · ${skipped} מתגים לא תואמים למפה ולא מוצגים` : ''}`);
+    const told = `${this.adminIndex.size}/${skipped}`;
+    const fresh = told !== this.toldLayout; this.toldLayout = told;
+    if (fresh) ctx.log(skipped ? 'warn' : 'info', 'vitrea', `ערוץ הניהול: ${this.adminIndex.size} מקשים במעקב${skipped ? ` · ${skipped} מתגים לא תואמים למפה ולא מוצגים` : ''}`);
   }
 
   adminStatus(s: AdminStatus): void {
@@ -219,23 +225,47 @@ export class VitreaAdapter implements Adapter {
     const id = this.keyId(node, key);
     // No radio contact: the controller's stored state is stale, so show "no contact" instead of a guess.
     if (s.quality === NO_LINK) this.noLink.add(id); else this.noLink.delete(id);
-    if (s.quality === NO_LINK) this.ctx!.update(id, { online: false, state: { on: false, moving: false, noLink: true } });
-    else { this.setKey(node, key, s.status, s.ratio); this.ctx!.update(id, { state: { noLink: false } }); }
+    if (s.quality === NO_LINK) { this.known.add(id); this.ctx!.update(id, { online: false, state: { on: false, moving: false, noLink: true, unknown: false } }); }
+    else {
+      this.setKey(node, key, s.status, s.ratio);
+      // A boiler counts its timer down in seconds; the app shows whole minutes left.
+      const boiler = this.info(node, key).cat.kind === 'boiler';
+      this.ctx!.update(id, { state: boiler ? { noLink: false, minutesLeft: s.status === ON ? Math.ceil(s.timer / 60) : 0 } : { noLink: false } });
+    }
   }
 
-  // Stage 2: on / off for plain lights only. Dimmers, blinds, boilers and scenarios wait until each was checked on the real house.
-  async adminCommand(entity: string, action: string): Promise<{ ok: boolean; error?: string }> {
+  // Commands follow what the vendor tool sends per key type: on/off for plain keys, ON + level for dimmers,
+  // ON + position for blinds (255 = stop), ON + seconds for boilers. Scenarios are not on this channel yet.
+  async adminCommand(entity: string, action: string, value?: number): Promise<{ ok: boolean; error?: string }> {
     const parts = entity.split('.');
     const node = Number(parts[1]), key = Number(parts[2]);
     const { k, cat } = this.info(node, key);
     if (parts[1] === 'scene') return { ok: false, error: 'תרחישים עוד לא זמינים מהאפליקציה' };
     if (!k || !this.usable(k)) return { ok: false, error: 'מפסק לא קיים' };
-    if (cat.kind !== 'light' || cat.dimmable) return { ok: false, error: 'הפריט הזה עוד לא נבדק מהאפליקציה. בינתיים מהמפסק בקיר.' };
-    if (action !== 'on' && action !== 'off') return { ok: false, error: 'פעולה לא מוכרת' };
     const where = [...this.adminIndex].find(([, v]) => v.node === node && v.key === key)?.[0].split(':').map(Number);
     if (!where) return { ok: false, error: 'המתג הזה לא במעקב' };
     if (this.noLink.has(entity)) return { ok: false, error: 'לבקר אין קשר עם המתג הזה' };
-    return this.reader!.setKey(where[0], where[1], action === 'on');
+    const v = Math.max(0, Math.min(100, Math.round(Number(value ?? 0))));
+    const send = (on: boolean, ratio = 0, timer = 0) => this.reader!.setKey(where[0], where[1], on, ratio, timer);
+    if (cat.kind === 'blind') {
+      if (action === 'open') return send(true, 100);
+      if (action === 'close') return send(true, 0);
+      if (action === 'stop') return send(true, 255);
+      if (action === 'position') return send(true, v);
+      return { ok: false, error: 'פעולה לא מוכרת לתריס' };
+    }
+    if (action === 'off') return send(false);
+    if (cat.kind === 'boiler') {
+      // Never without a timer: a boiler that is switched on from the app always switches itself off.
+      const minutes = Math.max(5, Math.min(BOILER_MAX_MIN, Math.round(Number(value ?? BOILER_DEFAULT_MIN)) || BOILER_DEFAULT_MIN));
+      return action === 'on' ? send(true, 0, minutes * 60) : { ok: false, error: 'פעולה לא מוכרת' };
+    }
+    if (cat.dimmable) {
+      if (action === 'on') return send(true, 100);          // full level, as the app channel did
+      if (action === 'level') return v === 0 ? send(false) : send(true, v);
+      return { ok: false, error: 'פעולה לא מוכרת' };
+    }
+    return action === 'on' ? send(true) : { ok: false, error: 'פעולה לא מוכרת' };
   }
 
   adminDev(): void {
@@ -243,7 +273,7 @@ export class VitreaAdapter implements Adapter {
     const a = this.adminInfo, m = this.map;
     if (a.status === 'connected' && m) {
       const keys = m.nodes.reduce((n, x) => n + x.keys.filter(k => this.usable(k)).length, 0);
-      this.dev(true, { status: 'connected', readOnly: false, lightsOnly: true, rooms: m.rooms.length, keys, scenes: m.scenes.length, mapBuilt: m.built, error: null });
+      this.dev(true, { status: 'connected', readOnly: false, rooms: m.rooms.length, keys, scenes: m.scenes.length, mapBuilt: m.built, error: null });
     } else if (a.status === 'login-failed') this.dev(true, { status: 'login-failed', readOnly: true, error: a.error });
     else if (a.status === 'paused') this.dev(true, { status: 'reconnecting', readOnly: true, error: null });
     else this.dev(false, { status: 'error', readOnly: true, error: a.error });
@@ -431,11 +461,15 @@ export class VitreaAdapter implements Adapter {
     return { k, cat: CATEGORY[k?.category ?? -1] ?? { kind: 'switch' } };
   }
 
+  noScenes = false;
+  known = new Set<string>();   // switches the controller has reported since the hub started
+  toldLayout = '';
   publish(): void {
     for (const it of mapCatalog(this.map!)) {
+      if (it.kind === 'scene' && this.noScenes) continue;
       this.ctx!.update(it.id, it.kind === 'scene'
         ? { device: 'vitrea', kind: 'scene', group: 'scenes', online: true, room: it.room, name: it.name, state: {} }
-        : { device: 'vitrea', kind: it.kind, group: 'lights', online: true, room: it.room, name: it.name, state: { dimmable: it.dimmable } });
+        : { device: 'vitrea', kind: it.kind, group: 'lights', online: true, room: it.room, name: it.name, state: this.known.has(it.id) ? { dimmable: it.dimmable } : { dimmable: it.dimmable, unknown: true } });   // 'unknown' until the controller reports it, so a restart does not read as switched off
     }
   }
 
@@ -445,9 +479,11 @@ export class VitreaAdapter implements Adapter {
     const id = this.keyId(node, key);
     if (cat.kind === 'blind') {
       // Moving: status ON with ratio 0. At rest: status OFF with the position (0 closed .. 100 open).
-      this.ctx!.update(id, { online: true, state: status === ON ? { moving: true } : { moving: false, position: ratio } });
+      this.known.add(id);
+      this.ctx!.update(id, { online: true, state: status === ON ? { moving: true, unknown: false } : { moving: false, position: ratio, unknown: false } });
     } else {
-      this.ctx!.update(id, { online: true, state: { on: status === ON, level: cat.dimmable ? ratio : undefined } });
+      this.known.add(id);
+      this.ctx!.update(id, { online: true, state: { on: status === ON, level: cat.dimmable ? ratio : undefined, unknown: false } });
     }
   }
 
@@ -473,7 +509,7 @@ export class VitreaAdapter implements Adapter {
   // entity: vitrea.<node>.<key> or vitrea.scene.<n>; action per kind (see app).
   async command(entity: string, action: string, value?: number): Promise<{ ok: boolean; error?: string }> {
     const c = this.client;
-    if (!c && this.reader) return this.adminCommand(entity, action);
+    if (!c && this.reader) return this.adminCommand(entity, action, value);
     if (!c || !this.map) return { ok: false, error: 'הבקר לא מחובר' };
     const parts = entity.split('.');
     const check = (r: Frame, op: number) => r.op === op || (r.op === OP.ACK && r.data[0] === 0);
