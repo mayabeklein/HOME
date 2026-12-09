@@ -1,10 +1,9 @@
 import { connect as tlsConnect } from 'node:tls';
 import { createSocket } from 'node:dgram';
-import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { PollAdapter } from './base.ts';
-import { httpText } from '../core/net.ts';
+import { httpText, arpTable } from '../core/net.ts';
 import type { DeviceConfig } from '../types.ts';
 
 // Samsung Tizen TV.
@@ -79,11 +78,8 @@ function session(ip: string, token: string, keys: string[], waitMs: number): Pro
   });
 }
 
-function macOf(ip: string): Promise<string | null> {
-  return new Promise(resolve => execFile('arp', ['-a', ip], { windowsHide: true }, (_e, out) => {
-    const m = /([0-9a-f]{2}(?:[-:][0-9a-f]{2}){5})/i.exec(String(out ?? ''));
-    resolve(m ? m[1] : null);
-  }));
+async function macOf(ip: string): Promise<string | null> {
+  return (await arpTable()).get(ip) ?? null;
 }
 function wake(mac: string): Promise<void> {
   const b = Buffer.from(mac.replace(/[-:]/g, ''), 'hex');
