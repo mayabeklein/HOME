@@ -19,7 +19,7 @@ Works only from the family PC (it holds the key) and only while on the home netw
 | Key on the PC | `~/.ssh/klein_server_ed25519`, server identity in `~/.ssh/known_hosts_klein_server` under the name `klein-server` |
 | Code on the server | `~/HomeHub` (git clone of this repo), private data in `~/HomeHub/config` and `~/HomeHub/data` |
 | Service | `klein-hub` (systemd), logs `journalctl -u klein-hub -n 100` |
-| App | port 8787; inside the WireGuard tunnel `http://10.77.0.1:8787` |
+| App | port 8787. HTTPS front door: `https://kleinfamly.duckdns.org` (Caddy → hub, Let's Encrypt via DuckDNS DNS-01; resolves to the tunnel IP 10.77.0.1). Old `http://10.77.0.1:8787` / `http://10.0.0.25:8787` still work. See `docs/decisions.md` 2026-12-11. |
 
 Run a command on the server (Git Bash):
 
