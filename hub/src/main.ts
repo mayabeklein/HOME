@@ -62,7 +62,7 @@ type CatItem = { id: string; name: string; kind: string; room: string };
 const houseFile = join(dataDir, 'house.json');
 const spacesFor = (can: (it: CatItem) => boolean, withEmpty = false) => {
   const f = join(configDir, 'spaces.json');
-  const cfg: { spaces?: { name: string; floor?: string; fav?: boolean; rooms?: string[]; items?: string[] }[]; moments?: { name: string; icon?: string; scenes?: string[]; do?: { kinds: string[]; name?: string; floor?: string; action: string }[] }[] } = existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : {};
+  const cfg: { spaces?: { name: string; floor?: string; fav?: boolean; rooms?: string[]; items?: string[] }[]; moments?: { name: string; icon?: string; scenes?: string[]; do?: { kinds: string[]; name?: string; floor?: string; action: string }[] }[]; groups?: { name: string; match: { kinds: string[]; name?: string; floor?: string }[] }[] } = existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : {};
   if (existsSync(houseFile)) cfg.spaces = JSON.parse(readFileSync(houseFile, 'utf8')).spaces;
   const all = catalog() as CatItem[];
   const out = (cfg.spaces ?? []).map(s => ({ name: s.name, floor: s.floor ?? '', fav: !!s.fav, items: [] as { id: string; name: string; kind: string }[] }));
@@ -82,7 +82,12 @@ const spacesFor = (can: (it: CatItem) => boolean, withEmpty = false) => {
     steps: m.do ? m.do.flatMap(d => all.filter(it => d.kinds.includes(it.kind) && (!d.name || it.name.includes(d.name)) && (!d.floor || floorOf(it) === d.floor)).map(it => ({ it, action: d.action })))
       : (m.scenes ?? []).map(n => ({ it: scenes.find(s => s.name.trim() === n.trim()), action: 'run' })) }))
     .filter(m => m.steps.length && m.steps.every(s => s.it && can(s.it))).map(m => ({ ...m, steps: m.steps.map(s => ({ id: s.it!.id, action: s.action })) }));
-  return { spaces: withEmpty ? out : out.filter(s => s.items.length), moments };
+  // A group is a named set of items ("אורות חוץ") that the timetable can switch in one go. Its members are worked out
+  // each time, so an item added later is included.
+  const pick = (d: { kinds: string[]; name?: string; floor?: string }) => all.filter(it => d.kinds.includes(it.kind) && (!d.name || it.name.includes(d.name)) && (!d.floor || floorOf(it) === d.floor));
+  const groups = (cfg.groups ?? []).map(g => { const seen = new Set<string>(); const items = g.match.flatMap(pick).filter(it => !seen.has(it.id) && seen.add(it.id));
+    return { name: g.name, kind: items.length && items.every(it => it.kind === 'blind') ? 'blindgroup' : 'group', ids: items.map(it => it.id) }; }).filter(g => g.ids.length);
+  return { spaces: withEmpty ? out : out.filter(s => s.items.length), moments, groups };
 };
 // What people see: names and notes from data/labels.json. Matching inside the hub stays on the original names.
 const labelled = (r: ReturnType<typeof spacesFor>) => ({
@@ -263,6 +268,8 @@ const shabbat = new Shabbat(dataDir, place, {
 // again at the hour, so an item added later is included.
 const MOMENT = 'moment:';
 const momentNamed = (name: string) => spacesFor(() => true).moments.find(m => m.name === name);
+const GROUP = 'group:';
+const groupNamed = (name: string) => spacesFor(() => true).groups.find(g => g.name === name);
 // On Shabbat and festivals the timetable keeps going, but the Shabbat clock wins: an item that the Shabbat clock's
 // programme handles is left to it alone, and the timetable skips it for the whole stretch.
 const shabbatHolds = (): Set<string> => shabbat.active() ? new Set(shabbat.s.steps.map(st => st.entity)) : new Set();
@@ -272,6 +279,13 @@ const runOne = async (entity: string, action: string, value: number | undefined,
 };
 const runScheduled = async (entity: string, action: string, value: number | undefined, who: string) => {
   const held = shabbatHolds();
+  if (entity.startsWith(GROUP)) {
+    const g = groupNamed(entity.slice(GROUP.length));
+    if (!g) return { ok: false, error: 'הקבוצה לא נמצאה' };
+    let failed = 0;
+    for (const id of g.ids) if (!(await runOne(id, action, undefined, who, held)).ok) failed++;
+    return failed ? { ok: false, error: `${failed} מתוך ${g.ids.length} לא בוצעו` } : { ok: true };
+  }
   if (!entity.startsWith(MOMENT)) return runOne(entity, action, value, who, held);
   const m = momentNamed(entity.slice(MOMENT.length));
   if (!m) return { ok: false, error: 'הרגע לא נמצא' };
@@ -280,7 +294,9 @@ const runScheduled = async (entity: string, action: string, value: number | unde
   return failed ? { ok: false, error: `${failed} מתוך ${m.steps.length} לא בוצעו` } : { ok: true };
 };
 const schedules = new Schedules(dataDir, place, {
-  targets: () => [...targets(), ...spacesFor(() => true).moments.map(m => ({ id: MOMENT + m.name, name: m.name, room: 'כל הבית', kind: 'moment' }))],
+  targets: () => { const sp = spacesFor(() => true); return [...targets(),
+    ...sp.groups.map(g => ({ id: GROUP + g.name, name: `${g.name} (${g.ids.length})`, room: 'קבוצות', kind: g.kind })),
+    ...sp.moments.map(m => ({ id: MOMENT + m.name, name: labels.moment(m.name), room: 'רגעים', kind: 'moment' }))]; },
   run: runScheduled,
   isOn: id => { const st = state.entities.get(id)?.state as Record<string, unknown> | undefined; return st ? (id.startsWith('vitrea.') ? !!st.on : st.power === 'on') : undefined; },
   log: (level, msg) => ctx.log(level as 'info' | 'warn' | 'error', 'schedule', msg),

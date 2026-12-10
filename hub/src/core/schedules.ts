@@ -34,6 +34,8 @@ export const ACTIONS: Record<string, Record<string, string>> = {
   media: { on: 'הדלקה', off: 'כיבוי' },
   receiver: { on: 'הדלקה', off: 'כיבוי', z2off: 'כיבוי אזור 2' },
   moment: { run: 'הפעלה' },
+  group: { on: 'הדלקה', off: 'כיבוי' },          // a group of lights or devices, worked out again at the hour
+  blindgroup: { open: 'פתיחה', close: 'סגירה' },
 };
 // the action that undoes another, for a rule's end hour
 export const OPPOSITE: Record<string, string> = { on: 'off', open: 'close' };
@@ -123,13 +125,14 @@ export class Schedules {
   private command(r: Rule): [string, number | undefined] {
     // a boiler switched on by the timetable runs for the rule's own minutes and then switches itself off
     if (r.trigger !== 'after-on' && r.action === 'on' && this.deps.targets().find(t => t.id === r.entity)?.kind === 'boiler') return ['on', r.minutes];
+    if (r.entity.startsWith('group:')) return [r.action, undefined];
     if (r.entity.startsWith('vitrea.')) return [r.action === 'run' ? 'on' : r.trigger === 'after-on' ? 'off' : r.action, undefined];
     if (r.action === 'z2off') return ['z2power', 0];
     return ['power', r.trigger === 'after-on' || r.action === 'off' ? 0 : 1];
   }
   private endCommand(r: Rule): [string, number | undefined] {
     const opp = OPPOSITE[r.action];
-    return r.entity.startsWith('vitrea.') ? [opp, undefined] : ['power', 0];
+    return r.entity.startsWith('vitrea.') || r.entity.startsWith('group:') ? [opp, undefined] : ['power', 0];
   }
 
   async tick(now = new Date()): Promise<void> {
@@ -179,7 +182,7 @@ export class Schedules {
     const allowed = ACTIONS[target.kind] ?? {};
     let action = String(b.action ?? '');
     if (trigger === 'after-on') {
-      if (target.kind === 'scene' || target.kind === 'blind' || target.kind === 'moment') throw new Error('כיבוי אוטומטי מתאים רק למה שנדלק ונכבה');
+      if (target.kind === 'scene' || target.kind === 'blind' || target.kind === 'moment' || target.kind === 'group' || target.kind === 'blindgroup') throw new Error('כיבוי אוטומטי מתאים רק למה שנדלק ונכבה');
       action = 'off';
     } else if (!allowed[action]) throw new Error('הפעולה לא מתאימה לפריט הזה');
     const time = String(b.time ?? '');

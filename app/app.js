@@ -1225,7 +1225,8 @@ function ruleWhen(r) {
 function autoForm(r) {
   const groups = {};
   for (const t of AUTO.targets) (groups[t.room] ??= []).push(t);
-  const rooms = Object.keys(groups).sort((a, b) => (a === 'רגעים') - (b === 'רגעים') || a.localeCompare(b, 'he'));
+  const rank = k => k === 'קבוצות' ? -1 : k === 'רגעים' ? 1 : 0;
+  const rooms = Object.keys(groups).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b, 'he'));
   const target = AUTO.targets.find(t => t.id === r.entity) || AUTO.targets[0];
   const acts = AUTO.actions[target?.kind] || {};
   const trig = r.trigger || 'time';

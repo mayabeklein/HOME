@@ -23,8 +23,16 @@
     { "name": "תריסים למטה · קומה שנייה", "icon": "blind", "do": [{ "kinds": ["blind"], "name": "תריס", "floor": "קומה שנייה", "action": "close" }] },
     { "name": "כיבוי מזגנים", "icon": "ac", "do": [{ "kinds": ["button"], "name": "מזגן", "action": "off" }] },
     { "name": "לילה טוב", "icon": "bed", "do": [{ "kinds": ["light"], "action": "off" }, { "kinds": ["blind"], "name": "תריס", "action": "close" }] },
-    { "name": "יוצאים", "icon": "door", "do": [{ "kinds": ["light"], "action": "off" }, { "kinds": ["button"], "name": "מזגן", "action": "off" }] },
-    { "name": "כיבוי אורות חוץ", "icon": "moon", "do": [{ "kinds": ["light"], "floor": "בחוץ", "action": "off" }, { "kinds": ["light"], "name": "מאור חזית", "action": "off" }, { "kinds": ["light"], "name": "ספוטים כניסה", "action": "off" }, { "kinds": ["light"], "name": "גינון כניסה", "action": "off" }] },
-    { "name": "הדלקת אורות כניסה", "icon": "door", "do": [{ "kinds": ["light"], "name": "מאור חזית", "action": "on" }, { "kinds": ["light"], "name": "ספוטים כניסה", "action": "on" }, { "kinds": ["light"], "name": "גינון כניסה", "action": "on" }] }
+    { "name": "יוצאים", "icon": "door", "do": [{ "kinds": ["light"], "action": "off" }, { "kinds": ["button"], "name": "מזגן", "action": "off" }] }
+  ],
+  "groups": [
+    { "name": "כל האורות", "match": [{ "kinds": ["light"] }] },
+    { "name": "אורות · קומת קרקע", "match": [{ "kinds": ["light"], "floor": "קומת קרקע" }] },
+    { "name": "אורות · קומה שנייה", "match": [{ "kinds": ["light"], "floor": "קומה שנייה" }] },
+    { "name": "אורות · מרתף", "match": [{ "kinds": ["light"], "floor": "מרתף" }] },
+    { "name": "אורות חוץ", "match": [{ "kinds": ["light"], "floor": "בחוץ" }, { "kinds": ["light"], "name": "מאור חזית" }, { "kinds": ["light"], "name": "ספוטים כניסה" }, { "kinds": ["light"], "name": "גינון כניסה" }] },
+    { "name": "אורות כניסה", "match": [{ "kinds": ["light"], "name": "מאור חזית" }, { "kinds": ["light"], "name": "ספוטים כניסה" }, { "kinds": ["light"], "name": "גינון כניסה" }] },
+    { "name": "כל המזגנים", "match": [{ "kinds": ["button"], "name": "מזגן" }] },
+    { "name": "כל התריסים", "match": [{ "kinds": ["blind"], "name": "תריס" }] }
   ]
 }
