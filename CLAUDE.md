@@ -14,9 +14,9 @@ Works only from the family PC (it holds the key) and only while on the home netw
 
 | What | Value |
 |---|---|
-| Server | Ubuntu 24.04, `10.0.0.25` (address from the Bezeq router by DHCP; if it stops answering, find it by scanning the home network for SSH on port 22) |
+| Server | Ubuntu 24.04, usually `10.0.0.25` (DHCP from the Bezeq router, no reservation). The KLEIN icon finds it by itself if the address changes, saves the current one in `%LOCALAPPDATA%\KLEIN\server.txt` and points the `server` git remote at it. Read that file first if `10.0.0.25` does not answer. |
 | User | `klein`, SSH by key only |
-| Key on the PC | `~/.ssh/klein_server_ed25519`, known hosts in `~/.ssh/known_hosts_klein_server` |
+| Key on the PC | `~/.ssh/klein_server_ed25519`, server identity in `~/.ssh/known_hosts_klein_server` under the name `klein-server` |
 | Code on the server | `~/HomeHub` (git clone of this repo), private data in `~/HomeHub/config` and `~/HomeHub/data` |
 | Service | `klein-hub` (systemd), logs `journalctl -u klein-hub -n 100` |
 | App | port 8787; inside the WireGuard tunnel `http://10.77.0.1:8787` |
@@ -24,8 +24,10 @@ Works only from the family PC (it holds the key) and only while on the home netw
 Run a command on the server (Git Bash):
 
 ```bash
-ssh -q -i ~/.ssh/klein_server_ed25519 -o BatchMode=yes -o UserKnownHostsFile=~/.ssh/known_hosts_klein_server klein@10.0.0.25 '<command>'
+ssh -q -i ~/.ssh/klein_server_ed25519 -o BatchMode=yes -o UserKnownHostsFile=~/.ssh/known_hosts_klein_server -o HostKeyAlias=klein-server klein@10.0.0.25 '<command>'
 ```
+
+`HostKeyAlias=klein-server` checks the server's identity by name, so the same command works at any address and refuses any other machine.
 
 Use Git's ssh (`C:\Program Files\Git\usr\bin\ssh.exe`). Windows' own `OpenSSH\ssh.exe` refuses this key because of the key file's permissions. Do not change the key file's permissions.
 
