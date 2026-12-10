@@ -1,0 +1,11 @@
+# KLEIN HTTPS front door.
+# Terminates TLS for the app and proxies to the hub on 127.0.0.1:8787.
+# Certificate from Let's Encrypt via DuckDNS DNS-01 — needs no open inbound ports to be issued.
+# The DuckDNS token is supplied by systemd from /etc/caddy/duckdns.env (never in the repo).
+# Deployed to /etc/caddy/Caddyfile on the server.
+kleinfamly.duckdns.org {
+	tls {
+		dns duckdns {env.DUCKDNS_TOKEN}
+	}
+	reverse_proxy 127.0.0.1:8787
+}
