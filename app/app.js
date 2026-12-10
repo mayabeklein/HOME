@@ -122,6 +122,8 @@ function mediaCard(e) {
   const level = v => v === undefined || v === null ? '–' : `<bdi dir="ltr">${typeof v === 'number' && v <= 0 ? v + 80 : esc(v)}</bdi>`;
   const rows = [];
   if (c.has('pair')) rows.push(`<div class="meta">כדי לשלוט בטלוויזיה מכאן צריך לאשר פעם אחת על המסך שלה. מדליקים את הטלוויזיה, לוחצים כאן, ובוחרים "אפשר" בהודעה שתופיע עליה.</div><div class="mrow">${b('pair', 'חיבור הטלוויזיה ל-KLEIN', 'data-wide')}</div>`);
+  if (st.asking) rows.push('<div class="meta">מחכה לאישור על מסך הטלוויזיה. בוחרים שם "אפשר" בשלט.</div>');
+  else if (c.has('repair') && on && st.remoteError) rows.push(`<div class="meta">השלט לא מגיב: ${esc(st.remoteError)}</div><div class="mrow">${b('repair', 'חיבור מחדש לטלוויזיה', 'data-wide')}</div>`);
   if (c.has('volume') && !on && 'volume' in st) rows.push(`<div class="meta small" style="margin-top:10px">כבוי · יידלק על ${esc(st.input || '–')} בעוצמה ${level(st.volume)}</div>`);
   if (c.has('volume') && on) rows.push(`<div class="mrow"><span class="ml">עוצמה</span>${b('voldown', '−', 'aria-label="להנמיך"')}${'volume' in st ? `<span class="mv">${level(st.volume)}</span>` : ''}${b('volup', '+', 'aria-label="להגביר"')}${c.has('mute') ? b('mute', st.mute ? 'מושתק' : 'השתקה', st.mute ? 'data-on' : '') : ''}</div>`);
   if (c.has('input') && on && (st.inputs || []).length) rows.push(`<div class="mrow"><span class="ml">מקור</span><select data-m="input" aria-label="מקור">${st.inputs.includes(st.input) ? '' : `<option selected disabled>${esc(st.input || '–')}</option>`}${st.inputs.map((n, i) => `<option value="${i}"${n === st.input ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></div>`);
@@ -473,7 +475,7 @@ $('media').addEventListener('click', e => {
   if (act === 'power') command(id, 'power', st.power === 'on' ? 0 : 1);
   else if (act === 'z2power') command(id, 'z2power', st.zone2?.power === 'on' ? 0 : 1);
   else if (act === 'mute') command(id, 'mute', st.mute ? 0 : 1);
-  else { if (act === 'pair') toast('מחכה לאישור על מסך הטלוויזיה…', true); command(id, act); }
+  else { if (act === 'pair' || act === 'repair') toast('מחכה לאישור על מסך הטלוויזיה…', true); command(id, act); }
 });
 $('media').addEventListener('change', e => {
   const s = e.target.closest('select[data-m="input"]'), card = e.target.closest('[data-media]');
