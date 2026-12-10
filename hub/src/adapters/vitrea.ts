@@ -46,7 +46,8 @@ export function mapCatalog(map: { rooms: { id: number; name: string }[]; nodes: 
   const roomName = new Map(map.rooms.map(r => [r.id, r.name]));
   for (const node of map.nodes) {
     for (const k of node.keys) {
-      if (!usableKey(k)) continue;
+      const own = names[`${node.id}.${k.key}`]?.trim();   // a name given in KLEIN also brings in a key the controller left with its factory name
+      if (!usableKey(own ? { ...k, name: own } : k)) continue;
       const cat = CATEGORY[k.category] ?? { kind: 'switch' };
       const room = (k.room && roomName.get(k.room)) || (node.room !== null && roomName.get(node.room)) || 'ללא חדר';
       out.push({ id: `vitrea.${node.id}.${k.key}`, kind: cat.kind, room, name: names[`${node.id}.${k.key}`]?.trim() || k.name || `מפסק ${node.id}/${k.key + 1}`, dimmable: !!cat.dimmable });
@@ -462,7 +463,12 @@ export class VitreaAdapter implements Adapter {
 
   // Physical keys only (class 255); category 0 = not in use.
   // "N3-1 Pair" = the second relay of a blind (driven through its partner key); "NA" = unused.
-  usable(k: MapKey): boolean { return usableKey(k); }
+  usable(k: MapKey): boolean {
+    if (usableKey(k)) return true;
+    const node = this.map?.nodes.find(n => n.keys.includes(k));
+    const own = node && this.d.names?.[`${node.id}.${k.key}`]?.trim();
+    return !!own && usableKey({ ...k, name: own });
+  }
   keyId(node: number, key: number): string { return `vitrea.${node}.${key}`; }
   info(node: number, key: number) {
     const k = this.map?.nodes.find(n => n.id === node)?.keys.find(x => x.key === key);
