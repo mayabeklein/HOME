@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { State } from './core/state.ts';
 import { Db } from './core/db.ts';
 import { startServer } from './core/server.ts';
-import type { Adapter, DeviceConfig, HubContext } from './types.ts';
+import type { Adapter, DeviceConfig, Entity, HubContext } from './types.ts';
 import { PollAdapter } from './adapters/base.ts';
 import { HostAdapter } from './adapters/host.ts';
 import { InternetAdapter } from './adapters/internet.ts';
@@ -189,7 +189,22 @@ state.on('change', (next, prev) => {
     const lvl = critical.has(next.device) && !next.online ? 'warn' : 'info';
     ctx.log(lvl, next.device, next.online ? `${next.name} חזר לפעול` : `${next.name} לא מגיב`);
   }
+  followLinks(next, prev);
 });
+
+// Linked lights (home.json "links": [{ from, to }]): when "from" goes on or off, "to" follows it.
+// Only a real change counts: not the first report after a restart, not a light with no radio contact.
+const links: { from: string; to: string }[] = Array.isArray(config.links) ? config.links : [];
+function followLinks(next: Entity, prev: Entity | undefined): void {
+  if (!prev || prev.state.unknown || next.state.unknown || next.state.noLink) return;
+  const on = next.state.on, was = prev.state.on;
+  if (typeof on !== 'boolean' || typeof was !== 'boolean' || on === was) return;
+  for (const l of links) {
+    if (l.from !== next.id) continue;
+    if (state.entities.get(l.to)?.state.on === on) continue;   // already where it should be
+    void runCommand(l.to, on ? 'on' : 'off', undefined, `קישור מ${next.name}`);
+  }
+}
 
 const factories: Record<string, (d: DeviceConfig) => Adapter> = {
   host: d => new HostAdapter(d),
