@@ -35,7 +35,7 @@ function readJson(req: IncomingMessage, max = 4096): Promise<any> {
   });
 }
 
-export function startServer(opts: { host: string; port: number; appDir: string; state: State; db: Db; family: Family; inventory: Inventory; started: number; controlEnabled: boolean; setup?: SetupHandlers; command?: CommandHandler; phone?: (person: string) => { rows: string[]; hub: string }; restart?: () => void; schedules?: () => Schedules; shabbat?: () => Shabbat; activity?: Activity; house?: { get: () => unknown; edit: (op: string, b: Record<string, unknown>) => void }; spaces?: (can: (it: { id: string; name: string; kind: string; room: string }) => boolean) => unknown; labels?: Labels; relabel?: (r: { id?: string; what: string }) => void }) {
+export function startServer(opts: { host: string; port: number; appDir: string; state: State; db: Db; family: Family; inventory: Inventory; started: number; controlEnabled: boolean; setup?: SetupHandlers; command?: CommandHandler; phone?: (person: string) => { rows: string[]; hub: string }; restart?: () => void; schedules?: () => Schedules; shabbat?: () => Shabbat; activity?: Activity; house?: { get: () => unknown; edit: (op: string, b: Record<string, unknown>) => void }; moments?: { get: () => unknown; edit: (op: string, b: Record<string, unknown>) => void }; spaces?: (can: (it: { id: string; name: string; kind: string; room: string }) => boolean) => unknown; labels?: Labels; relabel?: (r: { id?: string; what: string }) => void }) {
   const { state, db, family, activity } = opts;
   const clients = new Map<ServerResponse, Viewer>();
   // phones of this person with the app open right now (the hub PC's own preview does not count)
@@ -149,6 +149,12 @@ export function startServer(opts: { host: string; port: number; appDir: string; 
         if (p.startsWith('/api/house/') && req.method === 'POST') {
           const b = await readJson(req);
           try { opts.house!.edit(p.slice('/api/house/'.length), b); return send(res, 200, { ok: true }); }
+          catch (e) { return send(res, 400, { ok: false, error: (e as Error).message }); }
+        }
+        if (p === '/api/moments') return send(res, 200, opts.moments?.get() ?? {});
+        if (p.startsWith('/api/moments/') && req.method === 'POST') {
+          const b = await readJson(req);
+          try { opts.moments!.edit(p.slice('/api/moments/'.length), b); return send(res, 200, { ok: true }); }
           catch (e) { return send(res, 400, { ok: false, error: (e as Error).message }); }
         }
         // a parent renames a switch, a device or a moment, adds a note, or changes a text in the app: everyone sees it at once

@@ -60,10 +60,16 @@ const labels = new Labels(dataDir);
 type CatItem = { id: string; name: string; kind: string; room: string };
 // Once the structure is edited from the app it lives in data/house.json: from then on that file, not the repo default, is the truth.
 const houseFile = join(dataDir, 'house.json');
+// Same for moments: once a parent builds or changes one in the app, data/moments.json is the truth.
+const momentsFile = join(dataDir, 'moments.json');
+// A step of a moment: a group by name, one item by its original name, or (the older form) items by kind / word / floor.
+type MStep = { group?: string; item?: string; kinds?: string[]; name?: string; floor?: string; action: string };
+type Mo = { name: string; icon?: string; scenes?: string[]; do?: MStep[] };
 const spacesFor = (can: (it: CatItem) => boolean, withEmpty = false) => {
   const f = join(configDir, 'spaces.json');
-  const cfg: { spaces?: { name: string; floor?: string; fav?: boolean; rooms?: string[]; items?: string[] }[]; moments?: { name: string; icon?: string; scenes?: string[]; do?: { kinds: string[]; name?: string; floor?: string; action: string }[] }[]; groups?: { name: string; match: { kinds: string[]; name?: string; floor?: string }[] }[] } = existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : {};
+  const cfg: { spaces?: { name: string; floor?: string; fav?: boolean; rooms?: string[]; items?: string[] }[]; moments?: Mo[]; groups?: { name: string; match: { kinds: string[]; name?: string; floor?: string }[] }[] } = existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : {};
   if (existsSync(houseFile)) cfg.spaces = JSON.parse(readFileSync(houseFile, 'utf8')).spaces;
+  if (existsSync(momentsFile)) cfg.moments = JSON.parse(readFileSync(momentsFile, 'utf8')).moments;
   const all = catalog() as CatItem[];
   const out = (cfg.spaces ?? []).map(s => ({ name: s.name, floor: s.floor ?? '', fav: !!s.fav, items: [] as { id: string; name: string; kind: string }[] }));
   const byItem = new Map<string, number>(), byRoom = new Map<string, number>();
@@ -78,14 +84,16 @@ const spacesFor = (can: (it: CatItem) => boolean, withEmpty = false) => {
   const floorOf = (it: CatItem) => (cfg.spaces ?? [])[byItem.get(it.name.trim()) ?? byRoom.get(it.room) ?? -1]?.floor;
   // A moment is carried out by KLEIN itself: "do" picks items by kind (and optionally by a word in the name) and gives the action.
   // The controller's own scenarios ("scenes") stay supported for a channel that can run them.
+  const pick = (d: { kinds?: string[]; name?: string; floor?: string }) => all.filter(it => (d.kinds ?? []).includes(it.kind) && (!d.name || it.name.includes(d.name)) && (!d.floor || floorOf(it) === d.floor));
+  const groupItems = (n: string) => { const seen = new Set<string>(); return ((cfg.groups ?? []).find(g => g.name === n)?.match ?? []).flatMap(pick).filter(it => !seen.has(it.id) && seen.add(it.id)); };
+  const stepItems = (d: MStep) => d.group ? groupItems(d.group) : d.item ? all.filter(it => it.name.trim() === d.item!.trim()) : pick(d);
   const moments = (cfg.moments ?? []).map(m => ({ name: m.name, icon: m.icon ?? '',
-    steps: m.do ? m.do.flatMap(d => all.filter(it => d.kinds.includes(it.kind) && (!d.name || it.name.includes(d.name)) && (!d.floor || floorOf(it) === d.floor)).map(it => ({ it, action: d.action })))
+    steps: m.do ? m.do.flatMap(d => stepItems(d).map(it => ({ it, action: d.action })))
       : (m.scenes ?? []).map(n => ({ it: scenes.find(s => s.name.trim() === n.trim()), action: 'run' })) }))
     .filter(m => m.steps.length && m.steps.every(s => s.it && can(s.it))).map(m => ({ ...m, steps: m.steps.map(s => ({ id: s.it!.id, action: s.action })) }));
   // A group is a named set of items ("אורות חוץ") that the timetable can switch in one go. Its members are worked out
   // each time, so an item added later is included.
-  const pick = (d: { kinds: string[]; name?: string; floor?: string }) => all.filter(it => d.kinds.includes(it.kind) && (!d.name || it.name.includes(d.name)) && (!d.floor || floorOf(it) === d.floor));
-  const groups = (cfg.groups ?? []).map(g => { const seen = new Set<string>(); const items = g.match.flatMap(pick).filter(it => !seen.has(it.id) && seen.add(it.id));
+  const groups = (cfg.groups ?? []).map(g => { const items = groupItems(g.name);
     return { name: g.name, kind: items.length && items.every(it => it.kind === 'blind') ? 'blindgroup' : 'group', ids: items.map(it => it.id) }; }).filter(g => g.ids.length);
   return { spaces: withEmpty ? out : out.filter(s => s.items.length), moments, groups };
 };
@@ -120,6 +128,65 @@ const houseEdit = (op: string, b: Record<string, unknown>): void => {
   renameSync(houseFile + '.tmp', houseFile);
   ctx.log('info', 'hub', `מבנה הבית עודכן · ${{ rename: 'שינוי שם', floor: 'שינוי קומה', add: 'מרחב חדש', remove: 'מחיקת מרחב', move: 'העברת פריט' }[op]}: ${String(b.item ?? b.space ?? name)}`);
 };
+// ---- the moment builder (parents): name, icon and steps; saved for everyone ----
+const MICONS = ['moon', 'bed', 'door', 'blind', 'ac', 'light', 'sun', 'sofa', 'film', 'glass', 'star', 'boiler', 'fan', 'bell', 'power'];
+const KINDHE: Record<string, string> = { light: 'אורות', blind: 'תריסים', button: 'מתגים', boiler: 'דוד', fan: 'מאווררים', switch: 'מפסקים' };
+const actsFor = (kind: string) => kind === 'blind' || kind === 'blindgroup' ? ['close', 'open'] : ['off', 'on'];
+const momentsRaw = (): Mo[] => JSON.parse(readFileSync(existsSync(momentsFile) ? momentsFile : join(configDir, 'spaces.json'), 'utf8')).moments ?? [];
+const groupsCfg = (): { name: string; match: unknown[] }[] => JSON.parse(readFileSync(join(configDir, 'spaces.json'), 'utf8')).groups ?? [];
+const momentsInfo = () => {
+  const sp = spacesFor(() => true, true), gcfg = groupsCfg();
+  const items = sp.spaces.flatMap(s => s.items.map(it => ({ name: it.name, shown: labels.name(it.id, it.name), kind: it.kind, space: s.name, acts: actsFor(it.kind) })));
+  // the older steps (by kind / word / floor) are shown as the group that means the same, when there is one
+  const asGroup = (d: MStep) => { if (d.group || d.item) return d; const k = JSON.stringify({ kinds: d.kinds, name: d.name, floor: d.floor });
+    const g = gcfg.find(g => g.match.length === 1 && JSON.stringify({ kinds: (g.match[0] as MStep).kinds, name: (g.match[0] as MStep).name, floor: (g.match[0] as MStep).floor }) === k); return g ? { group: g.name, action: d.action } : d; };
+  const label = (d: MStep) => d.group ? d.group : d.item ? (items.find(i => i.name.trim() === d.item!.trim())?.shown ?? d.item) : [d.name ? d.name + 'ים' : KINDHE[(d.kinds ?? [])[0]] ?? 'פריטים', d.floor].filter(Boolean).join(' · ');
+  return {
+    moments: momentsRaw().map(m => ({ name: m.name, shown: labels.moment(m.name), icon: m.icon ?? '', fixed: !m.do, used: schedules.usedBy(MOMENT + m.name),
+      steps: (m.do ?? []).map(asGroup).map(d => ({ ...d, label: label(d), acts: d.group ? actsFor(sp.groups.find(g => g.name === d.group)?.kind ?? 'group') : d.item ? actsFor(items.find(i => i.name.trim() === d.item!.trim())?.kind ?? '') : actsFor((d.kinds ?? [])[0] ?? '') })) })),
+    groups: sp.groups.map(g => ({ name: g.name, count: g.ids.length, acts: actsFor(g.kind) })),
+    items, icons: MICONS,
+  };
+};
+const momentEdit = (op: string, b: Record<string, unknown>): void => {
+  const list = momentsRaw(), orig = String(b.orig ?? '');
+  const m = orig ? list.find(x => x.name === orig) : undefined;
+  if (orig && !m) throw new Error('הרגע לא נמצא');
+  if (op === 'remove') {
+    if (!m) throw new Error('הרגע לא נמצא');
+    const used = schedules.usedBy(MOMENT + m.name);
+    if (used.length) throw new Error('הרגע מופעל בתזמון "' + used[0] + '". קודם משנים או מוחקים את התזמון.');
+    list.splice(list.indexOf(m), 1);
+  } else if (op === 'save') {
+    const typed = String(b.name ?? '').trim().slice(0, 30);
+    if (!typed) throw new Error('חסר שם לרגע');
+    // the name field shows what people see; if it was not changed, the moment keeps its inner name
+    const name = m && typed === labels.moment(m.name) ? m.name : typed;
+    if (list.some(x => x !== m && (x.name === name || labels.moment(x.name) === name))) throw new Error('כבר יש רגע בשם הזה');
+    const icon = MICONS.includes(String(b.icon)) ? String(b.icon) : 'star';
+    const gnames = new Set(groupsCfg().map(g => g.name)), cat = catalog();
+    const raw = Array.isArray(b.steps) ? b.steps as MStep[] : [];
+    if (!raw.length) throw new Error('צריך לפחות פעולה אחת');
+    if (raw.length > 20) throw new Error('עד 20 פעולות ברגע');
+    const steps: MStep[] = raw.map(s => {
+      const action = String(s?.action ?? '');
+      if (s?.group) { if (!gnames.has(String(s.group))) throw new Error('הקבוצה "' + s.group + '" לא נמצאה'); return { group: String(s.group), action }; }
+      if (s?.item) { const it = cat.find(i => i.name.trim() === String(s.item).trim()); if (!it) throw new Error('הפריט "' + s.item + '" לא נמצא'); if (!actsFor(it.kind).includes(action)) throw new Error('פעולה לא מתאימה ל' + it.name); return { item: it.name, action }; }
+      if (Array.isArray(s?.kinds) && s.kinds.every(k => KINDHE[k])) return { kinds: s.kinds.map(String), ...(s.name ? { name: String(s.name) } : {}), ...(s.floor ? { floor: String(s.floor) } : {}), action };
+      throw new Error('פעולה לא מוכרת ברגע');
+    });
+    if (steps.some(s => !['on', 'off', 'open', 'close'].includes(s.action))) throw new Error('פעולה לא מוכרת');
+    const next: Mo = { name, icon, do: steps };
+    if (m) {
+      list[list.indexOf(m)] = next;
+      if (name !== m.name) { schedules.retarget(MOMENT + m.name, MOMENT + name); if (labels.moment(m.name) !== m.name) labels.edit('moment', { from: m.name, to: '' }); }
+    } else list.push(next);
+  } else throw new Error('פעולה לא מוכרת');
+  writeFileSync(momentsFile + '.tmp', JSON.stringify({ version: 1, moments: list }, null, 2));
+  renameSync(momentsFile + '.tmp', momentsFile);
+  ctx.log('info', 'hub', `רגעים עודכנו · ${op === 'remove' ? 'מחיקה' : orig ? 'שינוי' : 'רגע חדש'}: ${String(b.name ?? orig)}`);
+  broadcast('labels', {});
+};
 const inventory = new Inventory(dataDir, secretsPath, devices);
 inventory.overlay(devices);
 
@@ -140,6 +207,7 @@ const { broadcast, online } = startServer({
   activity,
   spaces: can => labelled(spacesFor(can)),
   house: { get: () => labelled(spacesFor(() => true, true)).spaces, edit: houseEdit },
+  moments: { get: momentsInfo, edit: momentEdit },
   labels,
   relabel: r => {
     const e = r.id ? state.entities.get(r.id) : undefined;

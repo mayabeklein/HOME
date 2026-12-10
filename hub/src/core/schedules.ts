@@ -213,5 +213,9 @@ export class Schedules {
     if (!r) throw new Error('תזמון לא קיים');
     r.enabled = enabled; this.save();
   }
+  /** a moment was renamed: rules that run it follow the new name */
+  retarget(from: string, to: string): void { let n = 0; for (const r of this.rules) if (r.entity === from) { r.entity = to; n++; } if (n) this.save(); }
+  /** names of the rules that run this entity */
+  usedBy(entity: string): string[] { return this.rules.filter(r => r.entity === entity).map(r => r.name); }
   remove(id: string): void { this.rules = this.rules.filter(x => x.id !== id); this.save(); }
 }

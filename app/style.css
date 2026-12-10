@@ -456,6 +456,11 @@ button.sw.on { background:rgba(var(--glow-rgb),.2) !important; }
 .hroom.on { border-color:var(--brass-hi); box-shadow:0 0 0 2px rgba(var(--gold-rgb),.25); }
 .hroom.empty { border-style:dashed; }
 .hroom.add { border-style:dashed; background:none; color:var(--brass); align-items:center; }
+.msteps { display:flex; flex-direction:column; gap:8px; margin:8px 0 10px; }
+.mstep { display:flex; align-items:center; gap:8px; } .mstep select { flex:1; min-width:0; } .mstep select[data-mact] { flex:0 0 96px; }
+.mnum { flex:0 0 22px; height:22px; border-radius:50%; display:grid; place-items:center; font-size:12px; color:var(--brass); border:1px solid var(--line); }
+.micon { display:flex; align-items:center; gap:8px; } .micon select { flex:1; } .micon .i { width:22px; height:22px; color:var(--brass); }
+.hroom b .i { width:16px; height:16px; vertical-align:-3px; color:var(--brass); }
 .hedit { margin-top:10px; } .hedit .hitems { margin-top:8px; } .hedit .prow { padding-inline:0; } .hedit .prow select { max-width:52%; }
 
 /* light theme: depth from soft warm shadows instead of glow */

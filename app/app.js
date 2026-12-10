@@ -54,10 +54,10 @@ const PI = {
   save: '<path d="M5 3h11l3 3v15H5zM8 3v5h7V3M8 14h8v7H8z"/>',
 };
 const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${PI[n] || PI.light}</svg>`;
-const TITLES = { spaces: ['מרחבים', 'כל מה שיש בחדר במקום אחד: אור, תריסים, אקלים'], media: ['מדיה', ''], admin: ['ניהול', 'בני הבית, המשתמשים והמערכת — במקום אחד'], auto: ['אוטומציות ושבת', 'מה הבית עושה לבד, לפי השעון והשמש'], net: ['מערכת ומכשירים', ''], log: ['יומן הבית', 'מי הפעיל מה ומתי'], setup: ['בני הבית והרשאות', ''], house: ['מבנה הבית', 'קומות, חדרים ומה שייך לכל חדר. מה שרשום כאן הוא מקור האמת'] };
+const TITLES = { spaces: ['מרחבים', 'כל מה שיש בחדר במקום אחד: אור, תריסים, אקלים'], media: ['מדיה', ''], admin: ['ניהול', 'בני הבית, המשתמשים והמערכת — במקום אחד'], auto: ['אוטומציות ושבת', 'מה הבית עושה לבד, לפי השעון והשמש'], net: ['מערכת ומכשירים', ''], log: ['יומן הבית', 'מי הפעיל מה ומתי'], setup: ['בני הבית והרשאות', ''], house: ['מבנה הבית', 'קומות, חדרים ומה שייך לכל חדר. מה שרשום כאן הוא מקור האמת'], moments: ['בניית רגעים', 'כפתור אחד שעושה כמה דברים יחד. מה שנשמר כאן מופיע אצל כולם'] };
 $('tabs').innerHTML = [['home', 'הבית'], ['spaces', 'מרחבים'], null, ['media', 'מדיה'], ['admin', 'ניהול']]
   .map(n => n ? `<button type="button" data-tab="${n[0]}">${ic(n[0])}<span>${n[1]}</span></button>` : `<button type="button" class="askbtn" id="ask" aria-label="פקודה מהירה">${ic('search')}</button>`).join('');
-const ADMIN_SUB = ['admin', 'setup', 'net', 'log', 'auto', 'house'];
+const ADMIN_SUB = ['admin', 'setup', 'net', 'log', 'auto', 'house', 'moments'];
 function showTab(t) {
   tab = t;
   // the "ניהול" rail item stays lit while inside any of its sub-screens
@@ -73,6 +73,7 @@ function showTab(t) {
   if (t === 'setup') loadFamily();
   if (t === 'auto') loadAuto();
   if (t === 'house') loadHouse();
+  if (t === 'moments') { momEdit = null; loadMoments(); }
   if (t === 'admin') { if (!FAM) loadFamily(); renderAdmin(); }
   if (location.hash !== `#${t}`) history.replaceState(null, '', `#${t}`);
   render();
@@ -344,7 +345,7 @@ function renderSheet() {
         ? { t: it.name, d: s.name, i: 'blind', on: isOpen(it), a: `data-bl="${esc(it.id)}|${isOpen(it) ? 'close' : 'open'}"`, e: isOpen(it) ? 'סגירה' : 'פתיחה' }
         : { t: it.name, d: s.name, i: it.kind, on: isOn(it), a: `data-it="${esc(it.id)}"`, e: isOn(it) ? 'כיבוי' : 'הדלקה' })),
       ...(ME.media ? [...S.entities.values()].filter(e => e.group === 'media').map(e => ({ t: e.name, d: 'מדיה', i: 'media', on: e.state?.power === 'on', a: 'data-go="media"', e: 'פתיחה' })) : []),
-      ...(ME.admin ? [['משפחה והרשאות', 'setup'], ['מבנה הבית', 'house'], ['רשת וציוד', 'net'], ['יומן הבית', 'log'], ['שעון שבת ותזמונים', 'auto']].map(r => ({ t: r[0], d: 'ניהול', i: r[1], a: `data-go="${r[1]}"`, e: 'פתיחה' })) : []),
+      ...(ME.admin ? [['משפחה והרשאות', 'setup'], ['מבנה הבית', 'house'], ['בניית רגעים', 'moments'], ['רשת וציוד', 'net'], ['יומן הבית', 'log'], ['שעון שבת ותזמונים', 'auto']].map(r => ({ t: r[0], d: 'ניהול', i: r[1], a: `data-go="${r[1]}"`, e: 'פתיחה' })) : []),
     ].filter(h => !qv ? h.top : (h.t + ' ' + h.d).includes(qv)).slice(0, 14);
     $('results').innerHTML = hits.map(h => `<button type="button" class="res ${h.on ? 'on' : ''}" ${h.a}>${ic(h.i)}<div><b>${esc(h.t)}</b><span>${esc(h.d)}</span></div><em>${h.e}</em></button>`).join('') || `<p class="none">${qv ? 'לא נמצא' : 'מקלידים שם של חדר, אור, תריס או מכשיר'}</p>`;
     return;
@@ -563,6 +564,93 @@ $('house').addEventListener('submit', async e => {
   else if (fm.dataset.hrename && name !== fm.dataset.hrename && await housePost('rename', { space: fm.dataset.hrename, name })) { houseOpen = name; render(); }
 });
 
+// ---------- moment builder (parents): a name, an icon, and what happens when it is pressed ----------
+const MACT = { on: 'הדלקה', off: 'כיבוי', open: 'פתיחה', close: 'סגירה' };
+const MICON = { moon: 'ירח', bed: 'מיטה', door: 'דלת', blind: 'תריס', ac: 'מזגן', light: 'נורה', sun: 'שמש', sofa: 'ספה', film: 'סרט', glass: 'כוס', star: 'כוכב', boiler: 'דוד', fan: 'מאוורר', bell: 'פעמון', power: 'הפעלה' };
+let MOMS = null, momEdit = null;   // momEdit: the moment being built, kept here until it is saved
+async function loadMoments() { try { MOMS = await (await fetch('/api/moments')).json(); } catch { return; } render(); }
+// a step points at a group (g:), one item (i:) or an older rule kept as it was (r:)
+const stepKey = s => s.group ? 'g:' + s.group : s.item ? 'i:' + s.item : 'r:';
+const stepActs = (key, raw) => key.startsWith('g:') ? (MOMS.groups.find(g => g.name === key.slice(2))?.acts || ['off', 'on'])
+  : key.startsWith('i:') ? (MOMS.items.find(i => i.name === key.slice(2))?.acts || ['off', 'on']) : (raw?.acts || ['off', 'on']);
+function momRow(s, i) {
+  const opt = (v, label, cur) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(label)}</option>`;
+  const spaces = [...new Set(MOMS.items.map(it => it.space))];
+  const target = `<select data-mtarget="${i}" aria-label="על מה הפעולה">
+    ${s.key === '' ? '<option value="" selected>בוחרים…</option>' : ''}
+    ${s.key.startsWith('r:') ? opt('r:', s.raw.label, s.key) : ''}
+    <optgroup label="קבוצות">${MOMS.groups.map(g => opt('g:' + g.name, `${g.name} (${g.count})`, s.key)).join('')}</optgroup>
+    ${spaces.map(sp => `<optgroup label="${esc(sp)}">${MOMS.items.filter(it => it.space === sp).map(it => opt('i:' + it.name, it.shown, s.key)).join('')}</optgroup>`).join('')}
+  </select>`;
+  const acts = s.key ? stepActs(s.key, s.raw) : [];
+  const act = `<select data-mact="${i}" aria-label="מה לעשות"${s.key ? '' : ' disabled'}>${acts.map(a => opt(a, MACT[a], s.action)).join('')}</select>`;
+  return `<div class="mstep"><span class="mnum">${i + 1}</span>${target}${act}<button type="button" class="ghost" data-mdrop="${i}" aria-label="הסרת הפעולה">✕</button></div>`;
+}
+function momEditor() {
+  const m = momEdit;
+  return `<form class="card setup profile hedit" data-mform autocomplete="off">
+    <div class="h">${m.orig ? 'עריכת רגע' : 'רגע חדש'}</div>
+    <div class="two"><label>שם הרגע<input name="name" value="${esc(m.name)}" required maxlength="30" dir="auto" placeholder="למשל: ערב סרט"></label>
+      <label>סמל<span class="micon">${ic(m.icon)}<select data-micon>${Object.entries(MICON).map(([k, v]) => `<option value="${k}"${k === m.icon ? ' selected' : ''}>${v}</option>`).join('')}</select></span></label></div>
+    <div class="meta small">מה קורה כשלוחצים, לפי הסדר:</div>
+    <div class="msteps">${m.steps.map(momRow).join('') || '<div class="meta small">עוד אין פעולות. מוסיפים למטה.</div>'}</div>
+    <button type="button" class="ghost" data-madd>+ הוספת פעולה</button>
+    <div class="rowbtns"><button type="submit">שמירה</button><button type="button" class="ghost" data-mcancel>ביטול</button>
+      ${m.orig ? `<button type="button" class="ghost danger" data-mdel>מחיקת הרגע</button>` : ''}</div>
+    ${m.used?.length ? `<div class="meta small">הרגע הזה מופעל גם בתזמון: ${m.used.map(esc).join(', ')}</div>` : ''}
+  </form>`;
+}
+function renderMoments() {
+  const el = $('moments-ed');
+  if (!el || !MOMS) return;
+  if (el.contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName)) return;   // not while someone is typing or choosing
+  el.innerHTML = `<section class="hfloor"><h2>הרגעים של הבית<span>${MOMS.moments.length} רגעים</span></h2>
+    <div class="hrooms">${MOMS.moments.map(m => `<button type="button" class="hroom${momEdit?.orig === m.name ? ' on' : ''}" data-mopen="${esc(m.name)}"${m.fixed ? ' disabled' : ''}><b>${ic(m.icon || 'star')} ${esc(m.shown)}</b><span>${m.fixed ? 'מהבקר · לא לעריכה' : m.steps.length + ' פעולות'}</span></button>`).join('')}
+      <button type="button" class="hroom add" data-mnew>+ רגע חדש</button></div>
+    ${momEdit ? momEditor() : '<div class="meta small">בוחרים רגע כדי לשנות אותו, או יוצרים רגע חדש. שמירה כאן לא מפעילה שום דבר בבית.</div>'}</section>`;
+}
+const momRedraw = () => { document.activeElement?.blur(); renderMoments(); };
+$('moments-ed').addEventListener('click', async e => {
+  const o = e.target.closest('[data-mopen]');
+  if (o) { const m = MOMS.moments.find(x => x.name === o.dataset.mopen); if (!m) return;
+    momEdit = { orig: m.name, name: m.shown, icon: m.icon || 'star', used: m.used, steps: m.steps.map(s => ({ key: stepKey(s), action: s.action, raw: s.group || s.item ? null : s })) }; return momRedraw(); }
+  if (e.target.closest('[data-mnew]')) { momEdit = { orig: '', name: '', icon: 'star', used: [], steps: [{ key: '', action: '' }] }; return momRedraw(); }
+  if (!momEdit) return;
+  const d = e.target.closest('[data-mdrop]');
+  if (d) { momEdit.steps.splice(+d.dataset.mdrop, 1); return momRedraw(); }
+  if (e.target.closest('[data-madd]')) { if (momEdit.steps.length >= 20) return toast('עד 20 פעולות ברגע'); momEdit.steps.push({ key: '', action: '' }); return momRedraw(); }
+  if (e.target.closest('[data-mcancel]')) { momEdit = null; return momRedraw(); }
+  if (e.target.closest('[data-mdel]') && confirm(`למחוק את הרגע "${momEdit.name}"?`)) {
+    if (await momPost('remove', { orig: momEdit.orig })) { toast('הרגע נמחק', true); momEdit = null; loadMoments(); }
+  }
+});
+$('moments-ed').addEventListener('input', e => { if (momEdit && e.target.name === 'name') momEdit.name = e.target.value; });
+$('moments-ed').addEventListener('change', e => {
+  if (!momEdit) return;
+  const t = e.target.closest('[data-mtarget]'), a = e.target.closest('[data-mact]'), ic2 = e.target.closest('[data-micon]');
+  if (t) { const s = momEdit.steps[+t.dataset.mtarget]; s.key = t.value; if (!s.key.startsWith('r:')) s.raw = null; const acts = stepActs(s.key, s.raw); if (!acts.includes(s.action)) s.action = acts[0]; momRedraw(); }
+  else if (a) momEdit.steps[+a.dataset.mact].action = a.value;
+  else if (ic2) { momEdit.icon = ic2.value; momRedraw(); }
+});
+async function momPost(op, body) {
+  try {
+    const r = await (await fetch('/api/moments/' + op, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
+    if (!r.ok) { toast(r.error || 'השמירה נכשלה'); return false; }
+  } catch { toast('אין חיבור לשרת הבית'); return false; }
+  loadSpaces();
+  return true;
+}
+$('moments-ed').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (!momEdit) return;
+  document.activeElement?.blur();
+  const steps = momEdit.steps.filter(s => s.key);
+  if (!steps.length) return toast('צריך לבחור לפחות פעולה אחת');
+  const out = steps.map(s => s.key.startsWith('g:') ? { group: s.key.slice(2), action: s.action } : s.key.startsWith('i:') ? { item: s.key.slice(2), action: s.action }
+    : { kinds: s.raw.kinds, name: s.raw.name, floor: s.raw.floor, action: s.action });
+  if (await momPost('save', { orig: momEdit.orig, name: momEdit.name.trim(), icon: momEdit.icon, steps: out })) { toast('הרגע נשמר · מופיע אצל כולם', true); momEdit = null; loadMoments(); }
+});
+
 // ---------- admin console: one place for household, users and the system (parents only) ----------
 function renderAdmin() {
   const hub = $('admin-hub');
@@ -583,6 +671,7 @@ function renderAdmin() {
   const cards = [
     nav('setup', 'users', 'בני הבית, משתמשים והרשאות', people != null ? `${people} בני בית · ${kids} ילדים · כרטיסים, ניידים, מה כל אחד רואה` : 'כרטיסים, ניידים, הרשאות פר-אדם'),
     nav('house', 'home', 'מבנה הבית', 'קומות, חדרים, שמות ומה שייך לאן'),
+    nav('moments', 'star', 'בניית רגעים', 'כפתור אחד לכמה דברים: לילה טוב, יוצאים, ועוד'),
     nav('net', 'system', 'המערכת והמכשירים', 'בקר התאורה, מקלטים, ראוטרים ורישום הציוד'),
     nav('auto', 'auto', 'אוטומציות ושבת', 'שעון שבת, תזמונים, כיבוי אוטומטי'),
     nav('log', 'log', 'יומן הבית', 'מי הפעיל מה ומתי'),
@@ -629,7 +718,7 @@ function render() {
     if (!ME.paired) return;
     $('sub').textContent = S.connected ? `מעודכן · ${new Date().toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })}` : 'אין חיבור לשרת הבית · מנסה שוב…';
     $('live').classList.toggle('off', !S.connected);
-    ({ home: renderHome, spaces: renderSpaces, media: renderMedia, net: renderNet, log: renderLog, setup: renderSetup, admin: renderAdmin, house: renderHouse, auto: () => {} }[tab] || renderHome)();
+    ({ home: renderHome, spaces: renderSpaces, media: renderMedia, net: renderNet, log: renderLog, setup: renderSetup, admin: renderAdmin, house: renderHouse, moments: renderMoments, auto: () => {} }[tab] || renderHome)();
     renderChrome();
   });
 }
@@ -648,7 +737,7 @@ function connect() {
   es.addEventListener('family', () => { loadMe(); if (tab === 'setup') loadFamily(); });
   es.addEventListener('snapshot', ev => { S.entities = new Map(JSON.parse(ev.data).map(e => [e.id, e])); S.connected = true; if (ME.admin) loadLogs(); render(); });
   es.addEventListener('entity', ev => { const e = JSON.parse(ev.data); const was = S.entities.get(e.id)?.state?.status; S.entities.set(e.id, e); if (e.id === 'vitrea' && e.state?.status !== was) loadSpaces(); render(); });
-  es.addEventListener('labels', () => { loadLabels(); loadSpaces(); if (tab === 'house') loadHouse(); });
+  es.addEventListener('labels', () => { loadLabels(); loadSpaces(); if (tab === 'house') loadHouse(); if (tab === 'moments' && !momEdit) loadMoments(); });
   es.addEventListener('log', ev => { S.logs.unshift(JSON.parse(ev.data)); S.logs.length = Math.min(S.logs.length, 300); render(); });
   es.onopen = () => { S.connected = true; render(); };
   es.onerror = () => { S.connected = false; render(); };   // EventSource reconnects by itself
