@@ -1,5 +1,6 @@
 # Puts KLEIN on this PC's desktop as an app of its own: a window without browser bars, with the house icon.
-# It opens the hub on this PC (127.0.0.1), where the PC is recognised as the home computer with full management.
+# It runs ops/klein-open.ps1, which reaches the hub on the closet server through a private SSH tunnel, so this PC
+# keeps full management (the server trusts only requests made on itself).
 # Uses Microsoft Edge, which is part of Windows, in its own separate profile. Run again any time to rebuild.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
@@ -48,8 +49,8 @@ $places = @([Environment]::GetFolderPath('Desktop'), (Join-Path ([Environment]::
 foreach ($dir in $places) {
   $lnk = Join-Path $dir 'KLEIN.lnk'
   $sc = $sh.CreateShortcut($lnk)
-  $sc.TargetPath = $edge
-  $sc.Arguments = "--app=http://127.0.0.1:8787/ --user-data-dir=`"$profile`" --no-first-run --no-default-browser-check --window-size=1280,860"
+  $sc.TargetPath = "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
+  $sc.Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$(Join-Path $PSScriptRoot 'klein-open.ps1')`""
   $sc.IconLocation = "$ico,0"
   $sc.Description = 'KLEIN'
   $sc.WorkingDirectory = Split-Path $ico
