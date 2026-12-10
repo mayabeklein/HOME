@@ -605,14 +605,14 @@ function renderMoments() {
   if (!el || !MOMS) return;
   if (el.contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName)) return;   // not while someone is typing or choosing
   el.innerHTML = `<section class="hfloor"><h2>הרגעים של הבית<span>${MOMS.moments.length} רגעים</span></h2>
-    <div class="hrooms">${MOMS.moments.map(m => `<button type="button" class="hroom${momEdit?.orig === m.name ? ' on' : ''}" data-mopen="${esc(m.name)}"${m.fixed ? ' disabled' : ''}><b>${ic(m.icon || 'star')} ${esc(m.shown)}</b><span>${m.fixed ? 'מהבקר · לא לעריכה' : m.steps.length + ' פעולות'}</span></button>`).join('')}
+    <div class="hrooms">${MOMS.moments.map(m => `<button type="button" class="hroom${momEdit?.orig === m.name ? ' on' : ''}" data-mopen="${esc(m.name)}"${m.fixed ? ' aria-disabled="true"' : ''}><b>${ic(m.icon || 'star')} ${esc(m.shown)}</b><span>${m.fixed ? 'מהבקר · לא לעריכה' : m.steps.length + ' פעולות'}</span></button>`).join('')}
       <button type="button" class="hroom add" data-mnew>+ רגע חדש</button></div>
     ${momEdit ? momEditor() : '<div class="meta small">בוחרים רגע כדי לשנות אותו, או יוצרים רגע חדש. שמירה כאן לא מפעילה שום דבר בבית.</div>'}</section>`;
 }
 const momRedraw = () => { document.activeElement?.blur(); renderMoments(); };
 $('moments-ed').addEventListener('click', async e => {
   const o = e.target.closest('[data-mopen]');
-  if (o) { const m = MOMS.moments.find(x => x.name === o.dataset.mopen); if (!m) return;
+  if (o) { const m = MOMS.moments.find(x => x.name === o.dataset.mopen); if (!m) return; if (m.fixed) return toast('הרגע הזה מגיע מבקר התאורה · את השם אפשר לשנות בעיפרון');
     momEdit = { orig: m.name, name: m.shown, icon: m.icon || 'star', used: m.used, steps: m.steps.map(s => ({ key: stepKey(s), action: s.action, raw: s.group || s.item ? null : s })) }; return momRedraw(); }
   if (e.target.closest('[data-mnew]')) { momEdit = { orig: '', name: '', icon: 'star', used: [], steps: [{ key: '', action: '' }] }; return momRedraw(); }
   if (!momEdit) return;
@@ -846,6 +846,8 @@ function textAt(e) {
   if (document.caretPositionFromPoint) n = document.caretPositionFromPoint(e.clientX, e.clientY)?.offsetNode;
   else if (document.caretRangeFromPoint) n = document.caretRangeFromPoint(e.clientX, e.clientY)?.startContainer;
   if (n?.nodeType === 3 && n.nodeValue.trim() && e.target.contains(n)) return n;
+  const inner = document.createTreeWalker(e.target, NodeFilter.SHOW_TEXT, { acceptNode: c => c.nodeValue.trim() ? 1 : 3 }).nextNode();
+  if (inner) return inner;
   for (let el = e.target; el && el !== document.body; el = el.parentElement)
     for (const c of el.childNodes) if (c.nodeType === 3 && c.nodeValue.trim()) return c;
   return null;
@@ -856,6 +858,11 @@ function editPick(e) {
   if (mo) {
     const m = LAY.moments[+mo.dataset.moment];
     if (m) return openEdit({ kind: 'moment', orig: m.orig || m.name, name: m.name });
+  }
+  const mb = t.closest('[data-mopen]');
+  if (mb && MOMS) {
+    const m = MOMS.moments.find(x => x.name === mb.dataset.mopen);
+    if (m) { if (momEdit?.orig === m.name) { momEdit = null; renderMoments(); } return openEdit({ kind: 'moment', orig: m.name, name: m.shown }); }
   }
   const el = t.closest('[data-it], [data-ent], [data-bl], [data-boil], [data-boilopen]');
   if (el) {

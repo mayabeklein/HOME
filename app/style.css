@@ -491,3 +491,4 @@ body.editing main { cursor:text; }
 #tedit input:focus { outline:2px solid var(--gold); outline-offset:1px; }
 #tedit small { font-size:12px; color:var(--mute); line-height:1.5; }
 #tedit .rowbtns button[type=submit] { background:var(--gold); color:var(--on-gold); border:0; border-radius:999px; padding:10px 22px; font:inherit; cursor:pointer; }
+.hroom[aria-disabled="true"] { opacity:.6; }
