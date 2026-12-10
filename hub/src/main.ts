@@ -263,18 +263,25 @@ const shabbat = new Shabbat(dataDir, place, {
 // again at the hour, so an item added later is included.
 const MOMENT = 'moment:';
 const momentNamed = (name: string) => spacesFor(() => true).moments.find(m => m.name === name);
+// On Shabbat and festivals the timetable keeps going, but the Shabbat clock wins: an item that the Shabbat clock's
+// programme handles is left to it alone, and the timetable skips it for the whole stretch.
+const shabbatHolds = (): Set<string> => shabbat.active() ? new Set(shabbat.s.steps.map(st => st.entity)) : new Set();
+const runOne = async (entity: string, action: string, value: number | undefined, who: string, held: Set<string>) => {
+  if (held.has(entity)) { ctx.log('info', 'schedule', `${who} · ${labels.name(entity, entity)} דולג: שעון השבת קובע עבורו`); return { ok: true }; }
+  return runCommand(entity, action, value, who, true);      // the timetable is not the app: the Shabbat lock on the app does not stop it
+};
 const runScheduled = async (entity: string, action: string, value: number | undefined, who: string) => {
-  if (!entity.startsWith(MOMENT)) return runCommand(entity, action, value, who);
+  const held = shabbatHolds();
+  if (!entity.startsWith(MOMENT)) return runOne(entity, action, value, who, held);
   const m = momentNamed(entity.slice(MOMENT.length));
   if (!m) return { ok: false, error: 'הרגע לא נמצא' };
   let failed = 0;
-  for (const st of m.steps) if (!(await runCommand(st.id, st.action, undefined, who)).ok) failed++;
+  for (const st of m.steps) if (!(await runOne(st.id, st.action, undefined, who, held)).ok) failed++;
   return failed ? { ok: false, error: `${failed} מתוך ${m.steps.length} לא בוצעו` } : { ok: true };
 };
 const schedules = new Schedules(dataDir, place, {
   targets: () => [...targets(), ...spacesFor(() => true).moments.map(m => ({ id: MOMENT + m.name, name: m.name, room: 'כל הבית', kind: 'moment' }))],
   run: runScheduled,
-  paused: () => !!shabbat.active(),
   isOn: id => { const st = state.entities.get(id)?.state as Record<string, unknown> | undefined; return st ? (id.startsWith('vitrea.') ? !!st.on : st.power === 'on') : undefined; },
   log: (level, msg) => ctx.log(level as 'info' | 'warn' | 'error', 'schedule', msg),
 });

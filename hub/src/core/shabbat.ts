@@ -6,7 +6,8 @@ import { sun, ACTIONS, toCommand, type Target } from './schedules.ts';
 // The house's Shabbat clock (data/shabbat.json).
 // It knows by itself when Shabbat and the festivals come in and go out (Hebrew calendar and the sun, both
 // worked out on this PC), runs a programme set once in relation to those hours, and for the whole time
-// holds back the ordinary timetable and - if chosen - refuses commands from the app.
+// wins over the ordinary timetable (which skips every item the programme handles) and - if chosen - refuses
+// commands from the app.
 // The hours follow the family's own custom: minutes before sunset for coming in, and for going out either
 // the sun's depth below the horizon or a fixed number of minutes after sunset.
 
