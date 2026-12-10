@@ -56,6 +56,9 @@ the family screen, go to the person's card and press "חיבור אייפון ח
 - Vitrea: `docs/vitrea-*.md`
 
 ## Rules that always apply
+- **All logic lives in the hub.** The server is the brain; a device only executes an explicit command and reports its
+  state. Never store scene state or timers inside a device (receiver Quick/Smart Select, Vitrea controller scenarios,
+  device sleep timers) — build it in the hub so it stays editable in KLEIN. Full statement: `docs/decisions.md` (2026-12-11).
 - **Ask before you act.** Get the user's explicit approval before any change to a device, the router, the BIOS, the system,
   the firewall, network settings, or before a download or install. When asking about a download or install, name the
   file, its source and its size.
