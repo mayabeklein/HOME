@@ -46,6 +46,7 @@ const PI = {
   net: '<path d="M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0M12 19.5h.01"/>',
   log: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
   setup: '<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-3.5 3-6 7-6s7 2.5 7 6M16 4.5a3.5 3.5 0 0 1 0 7M18 14c2.5.6 4 2.5 4 6"/>',
+  pen: '<path d="M4 20h4L19 9l-4-4L4 16z"/>',
   admin: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5l1.5 2.6 3-.4-1 2.9 2.4 1.9-2.8 1.1.3 3-2.7-1.4-2.7 1.4.3-3-2.8-1.1 2.4-1.9-1-2.9 3 .4z"/>',
   users: '<circle cx="9" cy="8" r="3.2"/><path d="M2.5 20c0-3.3 3-5.7 6.5-5.7s6.5 2.4 6.5 5.7M16.5 5a3.2 3.2 0 0 1 0 6.4M18.5 14.3c2.3.6 3.9 2.3 3.9 5.7"/>',
   system: '<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v2M15 2v2M9 20v2M15 20v2M2 9h2M2 15h2M20 9h2M20 15h2"/>',
@@ -97,7 +98,7 @@ function alerts() {
 function card(e, body, pill) {
   const st = e.state || {};
   const dot = !e.online ? 'bad' : st.power === 'standby' ? 'idle' : '';
-  return `<div class="card ${e.online ? '' : 'off'}"><div class="h"><span class="dot ${dot}"></span>${esc(e.name)}${pill ? `<span class="pill ${pill.on ? 'on' : ''}">${esc(pill.text)}</span>` : ''}</div>${body}</div>`;
+  return `<div class="card ${e.online ? '' : 'off'}" data-ent="${esc(e.id)}"><div class="h"><span class="dot ${dot}"></span>${esc(e.name)}${pill ? `<span class="pill ${pill.on ? 'on' : ''}">${esc(pill.text)}</span>` : ''}</div>${noteHtml(e)}${body}</div>`;
 }
 
 function mediaCard(e) {
@@ -128,8 +129,8 @@ function mediaCard(e) {
     const z = st.zone2, zon = z.power === 'on';
     rows.push(`<div class="mrow zone"><span class="ml">אזור 2</span>${zon ? b('z2voldown', '−', 'aria-label="להנמיך באזור 2"') + `<span class="mv">${level(z.volume)}</span>` + b('z2volup', '+', 'aria-label="להגביר באזור 2"') : '<span class="mv off">כבוי</span>'}${sw(zon, 'data-m="z2power"')}</div>`);
   }
-  const head = `<div class="h"><span class="dot ${on ? '' : 'idle'}"></span>${esc(e.name)}${c.has('power') ? sw(on, 'data-m="power" aria-label="הדלקה וכיבוי"') : ''}</div>`;
-  return `<div class="card mcard${busy}" data-media="${esc(e.id)}">${head}${rows.join('')}</div>`;
+  const head = `<div class="h"><span class="dot ${on ? '' : 'idle'}"></span>${esc(e.name)}${c.has('power') ? sw(on, 'data-m="power" aria-label="הדלקה וכיבוי"') : ''}</div>${noteHtml(e)}`;
+  return `<div class="card mcard${busy}" data-media="${esc(e.id)}" data-ent="${esc(e.id)}">${head}${rows.join('')}</div>`;
 }
 
 function deviceCard(e) {
@@ -236,7 +237,7 @@ function boilerCard(it) {
   const { e, dead, on, left } = boilState(it);
   const txt = !e || !vitreaOk() ? 'לא מחובר כרגע' : dead ? 'אין קשר למתג' : on ? (left ? `פועל · נכבה בעוד ${mins(left)}` : 'פועל') : 'כבוי';
   const btn = dead ? '' : on ? `<button type="button" class="pbtn solid" data-boil="${esc(it.id)}|0">כיבוי</button>` : `<button type="button" class="pbtn" data-boilopen="${esc(it.id)}">הפעלה</button>`;
-  return `<div class="boil ${on ? 'on' : ''} ${dead ? 'na' : ''} ${S.pending.has(it.id) ? 'pend' : ''}"><button type="button" class="bh" ${dead ? 'disabled' : `data-boilopen="${esc(it.id)}"`} aria-label="${esc(it.name)}: בחירת זמן">${ic('boiler')}<div><b>${esc(it.name)}</b><span>${txt}</span></div></button><div class="bb">${btn}</div></div>`;
+  return `<div class="boil ${on ? 'on' : ''} ${dead ? 'na' : ''} ${S.pending.has(it.id) ? 'pend' : ''}"><button type="button" class="bh" ${dead ? 'disabled' : `data-boilopen="${esc(it.id)}"`} aria-label="${esc(it.name)}: בחירת זמן">${ic('boiler')}<div><b>${esc(it.name)}</b>${noteHtml(it)}<span>${txt}</span></div></button><div class="bb">${btn}</div></div>`;
 }
 async function boil(id, min) {
   const e = S.entities.get(id);
@@ -275,12 +276,12 @@ document.addEventListener('pointerup', endDial); document.addEventListener('poin
 document.addEventListener('keydown', e => { if (e.target.id !== 'dial') return; const d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); setDial(SHEET.min + d * DIAL_STEP); } });
 function itemTile(it) {
   const e = live(it), st = e?.state || {}, pend = S.pending.has(it.id) ? ' pend' : '';
-  const icon = it.kind === 'light' ? 'light' : it.kind === 'button' && it.name.includes('מזגן') ? 'ac' : it.kind;
-  if (!e || e.online === false) return `<div class="tile na" ${e ? '' : `data-it="${esc(it.id)}"`}><span class="r1"><span class="tn">${esc(it.name)}</span>${ic(icon)}</span><span class="ts">${!e ? 'לא מחובר' : 'אין קשר למתג'}</span></div>`;
+  const icon = it.kind === 'light' ? 'light' : it.kind === 'button' && (it.orig || it.name).includes('מזגן') ? 'ac' : it.kind;
+  if (!e || e.online === false) return `<div class="tile na" ${e ? '' : `data-it="${esc(it.id)}"`}><span class="r1"><span class="tn">${esc(it.name)}</span>${ic(icon)}</span>${noteHtml(it)}<span class="ts">${!e ? 'לא מחובר' : 'אין קשר למתג'}</span></div>`;
   const dim = !!st.dimmable, lvl = st.on && st.level > 0 && st.level <= 100 ? st.level : 0;
-  const gas = it.kind === 'button' && it.name.includes('קמין');   // this key only opens the gas valve; lighting is done with the fireplace's own remote
+  const gas = it.kind === 'button' && (it.orig || it.name).includes('קמין');   // this key only opens the gas valve; lighting is done with the fireplace's own remote
   const txt = gas ? (st.on ? 'ברז הגז פתוח' : 'ברז הגז סגור') : st.on ? (dim && lvl ? `${lvl}%` : it.kind === 'light' ? 'דולק' : st.minutesLeft ? `פועל · ${st.minutesLeft} דק׳` : 'פועל') : 'כבוי';
-  return `<button type="button" class="tile ${st.on ? 'on' : ''} ${dim ? 'dim' : ''}${pend}" data-it="${esc(it.id)}">${dim ? `<span class="fill" style="width:${st.on ? lvl || 100 : 0}%"></span>` : ''}<span class="r1"><span class="tn">${esc(it.name)}</span>${ic(icon)}</span><span class="ts">${txt}${dim ? ' · גרירה לעמעום' : ''}</span></button>`;
+  return `<button type="button" class="tile ${st.on ? 'on' : ''} ${dim ? 'dim' : ''}${pend}" data-it="${esc(it.id)}">${dim ? `<span class="fill" style="width:${st.on ? lvl || 100 : 0}%"></span>` : ''}<span class="r1"><span class="tn">${esc(it.name)}</span>${ic(icon)}</span>${noteHtml(it)}<span class="ts">${txt}${dim ? ' · גרירה לעמעום' : ''}</span></button>`;
 }
 // The controller reports no position while a blind moves, so the bar runs at the blind's own speed (learned by the hub
 // from full runs) from where it started, and settles on the real position when the movement ends.
@@ -300,7 +301,7 @@ function blindRow(it) {
   const e = live(it), st = e?.state || {}, pos = typeof st.position === 'number' ? st.position : null;
   const txt = !e ? 'לא מחובר' : e.online === false ? 'אין קשר למתג' : st.moving ? (st.direction === 'close' ? 'נסגר…' : st.direction === 'open' ? 'נפתח…' : 'בתנועה…') : pos === null ? '' : pos >= 100 ? 'פתוח' : pos <= 0 ? 'סגור' : `פתוח ${pos}%`;
   const b = (act, i, label) => `<button type="button" data-bl="${esc(it.id)}|${act}" aria-label="${label}" ${e ? '' : 'disabled'}>${ic(i)}</button>`;
-  return `<div class="srow ${S.pending.has(it.id) ? 'pend' : ''}"><div class="rn"><b>${esc(it.name)}</b><span>${txt}</span>${blindBar(st, pos)}</div><div class="tri">${b('open', 'up', 'פתיחה')}${b('stop', 'stop', 'עצירה')}${b('close', 'down', 'סגירה')}</div></div>`;
+  return `<div class="srow ${S.pending.has(it.id) ? 'pend' : ''}" data-ent="${esc(it.id)}"><div class="rn"><b>${esc(it.name)}</b>${noteHtml(it)}<span>${txt}</span>${blindBar(st, pos)}</div><div class="tri">${b('open', 'up', 'פתיחה')}${b('stop', 'stop', 'עצירה')}${b('close', 'down', 'סגירה')}</div></div>`;
 }
 
 // ---------- sheets ----------
@@ -366,7 +367,7 @@ async function toggleItem(id) {
   const e = S.entities.get(id);
   if (!e) return toast('התאורה והתריסים לא מחוברים כרגע');
   const was = !!e.state?.on;
-  const gas = e.kind === 'button' && e.name.includes('קמין');
+  const gas = e.kind === 'button' && (e.orig || e.name).includes('קמין');
   if (await command(id, was ? 'off' : 'on')) toast(`${e.name}: ${gas ? (was ? 'ברז הגז נסגר' : 'ברז הגז נפתח') : was ? 'כובה' : 'הודלק'}`, true, () => command(id, was ? 'on' : 'off'));
 }
 async function turnOff(list, done) {
@@ -523,7 +524,7 @@ function houseEditor(s, floors, names) {
       <label>קומה<select data-hfloor="${esc(s.name)}">${floors.map(f => opt(f, s.floor)).join('')}</select></label></div>
       <button type="submit">שמירת השם</button></form>`}
     <div class="hitems">${s.items.map(it => `<div class="prow"><span>${esc(it.name)}<small>${KIND[it.kind] || ''}</small></span>
-      <select data-hmove="${esc(it.name)}" aria-label="העברת ${esc(it.name)} למרחב אחר"><option value="">נמצא כאן</option>${names.filter(n => n !== s.name).map(n => `<option value="${esc(n)}">העברה אל ${esc(n)}</option>`).join('')}</select></div>`).join('')
+      <select data-hmove="${esc(it.orig || it.name)}" aria-label="העברת ${esc(it.name)} למרחב אחר"><option value="">נמצא כאן</option>${names.filter(n => n !== s.name).map(n => `<option value="${esc(n)}">העברה אל ${esc(n)}</option>`).join('')}</select></div>`).join('')
       || '<div class="meta small">אין כאן פריטים. כדי להוסיף, פותחים את המרחב שבו הפריט נמצא ומעבירים אותו לכאן.</div>'}</div>
     ${!loose && !s.items.length ? `<div class="rowbtns"><button type="button" class="ghost danger" data-hdel="${esc(s.name)}">מחיקת המרחב</button></div>` : ''}
   </div>`;
@@ -585,6 +586,7 @@ function renderAdmin() {
     nav('net', 'system', 'המערכת והמכשירים', 'בקר התאורה, מקלטים, ראוטרים ורישום הציוד'),
     nav('auto', 'auto', 'אוטומציות ושבת', 'שעון שבת, תזמונים, כיבוי אוטומטי'),
     nav('log', 'log', 'יומן הבית', 'מי הפעיל מה ומתי'),
+    `<button type="button" class="srow go" data-editmode>${ic('pen')}<div class="rn"><b>מצב עריכת טקסט</b><span>שינוי שמות של מתגים, רגעים, הערות וטקסטים — אצל כולם</span></div></button>`,
   ].join('');
   const sot = `<div class="card setup"><div class="h">${ic('shield')}מקור-האמת והגיבויים</div>
     <div class="meta">KLEIN הוא המקור הרשמי היחיד של הבית — כל המכשירים, ההרשאות וההגדרות יושבים כאן, ללא תלות ביצרן או במתקין.</div>
@@ -646,6 +648,7 @@ function connect() {
   es.addEventListener('family', () => { loadMe(); if (tab === 'setup') loadFamily(); });
   es.addEventListener('snapshot', ev => { S.entities = new Map(JSON.parse(ev.data).map(e => [e.id, e])); S.connected = true; if (ME.admin) loadLogs(); render(); });
   es.addEventListener('entity', ev => { const e = JSON.parse(ev.data); const was = S.entities.get(e.id)?.state?.status; S.entities.set(e.id, e); if (e.id === 'vitrea' && e.state?.status !== was) loadSpaces(); render(); });
+  es.addEventListener('labels', () => { loadLabels(); loadSpaces(); if (tab === 'house') loadHouse(); });
   es.addEventListener('log', ev => { S.logs.unshift(JSON.parse(ev.data)); S.logs.length = Math.min(S.logs.length, 300); render(); });
   es.onopen = () => { S.connected = true; render(); };
   es.onerror = () => { S.connected = false; render(); };   // EventSource reconnects by itself
@@ -654,11 +657,149 @@ function connect() {
 setInterval(render, 30000);   // refresh relative times
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
+// ---------- text edit mode (parents): names, notes, moments and any app text — saved on the hub, shown to everyone ----------
+let TEXTS = {}, EDIT = false;
+const ORIG = new WeakMap();   // text node -> { text: original, shown: what we put there }
+const noteHtml = x => x?.note ? `<span class="tnote">${esc(x.note)}</span>` : '';
+function relabelText(n) {
+  const p = n.parentElement;
+  if (!p || p.closest('script, style, textarea, #tedit')) return;
+  let m = ORIG.get(n);
+  if (!m || n.nodeValue !== m.shown) { m = { text: n.nodeValue, shown: n.nodeValue }; ORIG.set(n, m); }
+  const k = m.text.trim(), to = k && TEXTS[k];
+  m.shown = to ? m.text.replace(k, to) : m.text;
+  if (n.nodeValue !== m.shown) n.nodeValue = m.shown;
+}
+function relabel(root) {
+  if (!root) return;
+  if (root.nodeType === 3) return relabelText(root);
+  if (root.nodeType !== 1) return;
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let n = w.nextNode(); n; n = w.nextNode()) relabelText(n);
+}
+new MutationObserver(recs => {
+  for (const r of recs) {
+    if (r.type === 'characterData') relabelText(r.target);
+    else r.addedNodes.forEach(relabel);
+  }
+}).observe(document.body, { childList: true, subtree: true, characterData: true });
+async function loadLabels() {
+  try { TEXTS = (await (await fetch('/api/labels')).json()).texts || {}; } catch { return; }
+  relabel(document.body);
+}
+async function labelPost(op, body) {
+  try {
+    const r = await (await fetch('/api/labels/' + op, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
+    if (!r.ok) { toast(r.error || 'השמירה נכשלה'); return false; }
+  } catch { toast('אין חיבור לשרת הבית'); return false; }
+  return true;
+}
+function editBtn() {
+  let b = $('penb');
+  if (!b) {
+    b = document.createElement('button');
+    b.type = 'button'; b.className = 'round'; b.id = 'penb';
+    b.setAttribute('aria-label', 'מצב עריכת טקסט'); b.innerHTML = ic('pen');
+    const bell = $('bell'); bell.parentNode.insertBefore(b, bell);
+  }
+  b.hidden = !ME.admin;
+  if (!ME.admin && EDIT) setEdit(false);
+}
+function setEdit(on) {
+  EDIT = on;
+  document.body.classList.toggle('editing', on);
+  $('penb')?.classList.toggle('on', on);
+  let bar = $('ebar');
+  if (on && !bar) {
+    bar = document.createElement('div'); bar.id = 'ebar';
+    bar.innerHTML = '<span>מצב עריכה · נוגעים בשם או בטקסט כדי לשנות אותו</span><button type="button">סיום</button>';
+    bar.querySelector('button').onclick = () => setEdit(false);
+    document.body.appendChild(bar);
+  }
+  if (bar) bar.hidden = !on;
+  if (!on) closeEdit();
+}
+function closeEdit() { $('tedit')?.remove(); }
+function openEdit(d) {
+  closeEdit();
+  const big = d.kind === 'text';
+  const w = document.createElement('div'); w.id = 'tedit';
+  w.innerHTML = `<form class="tebox">
+    <b>${d.kind === 'item' ? 'שם ומלל של מתג / מכשיר' : d.kind === 'moment' ? 'שם של רגע' : 'טקסט באפליקציה'}</b>
+    <label>${big ? 'הטקסט החדש' : 'השם'}<input name="name" dir="auto" maxlength="${big ? 200 : 40}" autocomplete="off"></label>
+    ${d.kind === 'item' ? '<label>הערה קטנה מתחת לשם<input name="note" dir="auto" maxlength="80" autocomplete="off" placeholder="לא חובה"></label>' : ''}
+    <small>במקור: <bdi>${esc(d.orig)}</bdi> · שדה ריק מחזיר למקור · נשמר בשרת ומופיע אצל כולם</small>
+    <div class="rowbtns"><button type="submit">שמירה</button><button type="button" class="ghost" data-x>ביטול</button></div>
+  </form>`;
+  document.body.appendChild(w);
+  const f = w.querySelector('form'), fN = f.querySelector('[name=name]'), fT = f.querySelector('[name=note]');
+  fN.value = d.name || '';
+  if (fT) fT.value = d.note || '';
+  w.addEventListener('click', e => { if (e.target === w || e.target.closest('[data-x]')) closeEdit(); });
+  f.addEventListener('submit', async e => {
+    e.preventDefault();
+    const name = fN.value.trim();
+    let ok = true;
+    if (d.kind === 'item') {
+      if (name !== (d.name || '')) ok = await labelPost('name', { id: d.id, name, orig: d.orig });
+      const note = fT.value.trim();
+      if (ok && note !== (d.note || '')) ok = await labelPost('note', { id: d.id, note });
+    } else if (name !== (d.name || '')) ok = await labelPost(d.kind === 'moment' ? 'moment' : 'text', { from: d.orig, to: name });
+    if (!ok) return;
+    closeEdit();
+    toast('נשמר · מופיע אצל כולם', true);
+    loadLabels(); loadSpaces();
+  });
+  setTimeout(() => fN.focus(), 50);
+}
+function textAt(e) {
+  let n = null;
+  if (document.caretPositionFromPoint) n = document.caretPositionFromPoint(e.clientX, e.clientY)?.offsetNode;
+  else if (document.caretRangeFromPoint) n = document.caretRangeFromPoint(e.clientX, e.clientY)?.startContainer;
+  if (n?.nodeType === 3 && n.nodeValue.trim() && e.target.contains(n)) return n;
+  for (let el = e.target; el && el !== document.body; el = el.parentElement)
+    for (const c of el.childNodes) if (c.nodeType === 3 && c.nodeValue.trim()) return c;
+  return null;
+}
+function editPick(e) {
+  const t = e.target;
+  const mo = t.closest('[data-moment]');
+  if (mo) {
+    const m = LAY.moments[+mo.dataset.moment];
+    if (m) return openEdit({ kind: 'moment', orig: m.orig || m.name, name: m.name });
+  }
+  const el = t.closest('[data-it], [data-ent], [data-bl], [data-boil], [data-boilopen]');
+  if (el) {
+    const id = (el.dataset.it || el.dataset.ent || el.dataset.bl || el.dataset.boil || el.dataset.boilopen || '').split('|')[0];
+    const x = LAY.spaces.flatMap(s => s.items || []).find(i => i.id === id) || S.entities.get(id);
+    if (x) return openEdit({ kind: 'item', id, orig: x.orig || x.name, name: x.name, note: x.note || '' });
+  }
+  const n = textAt(e);
+  if (!n) return;
+  const from = (ORIG.get(n)?.text ?? n.nodeValue).trim();
+  if (/\d/.test(from)) return toast('טקסט עם מספרים מתעדכן לבד');
+  if (LAY.spaces.some(s => s.name === from)) return toast('שם של מרחב משנים במבנה הבית');
+  openEdit({ kind: 'text', orig: from, name: TEXTS[from] || from });
+}
+const PASS = '#tabs, #tedit, #ebar, #penb, [data-space], [data-chip], [data-go], [data-tab], [data-hroom], #veil, #meb, #bell, #toast';
+window.addEventListener('click', e => {
+  const t = e.target;
+  if (!(t instanceof Element)) return;
+  if (t.closest('#penb')) { e.preventDefault(); e.stopPropagation(); return setEdit(!EDIT); }
+  if (t.closest('[data-editmode]')) { e.preventDefault(); e.stopPropagation(); if (ME.admin) { setEdit(true); toast('מצב עריכה פעיל · נוגעים בטקסט כדי לשנות', true); } return; }
+  if (!EDIT || t.closest(PASS)) return;
+  e.preventDefault(); e.stopPropagation();
+  editPick(e);
+}, true);
+for (const ev of ['pointerdown', 'change', 'input'])
+  window.addEventListener(ev, e => { if (EDIT && e.target instanceof Element && !e.target.closest(PASS)) e.stopPropagation(); }, true);
+
 // ---------- who am I, roles, preview ----------
 async function loadMe() {
   try { Object.assign(ME, await (await fetch('/api/me' + q())).json()); } catch { /* offline: keep last */ }
   applyRole();
-  if (ME.paired) loadSpaces();
+  if (ME.paired) { loadSpaces(); loadLabels(); }
+  editBtn();
 }
 function applyRole() {
   $('pairing').hidden = ME.paired;

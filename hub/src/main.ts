@@ -24,6 +24,7 @@ import { Activity } from './core/activity.ts';
 import { Inventory } from './core/inventory.ts';
 import { Schedules } from './core/schedules.ts';
 import { Shabbat } from './core/shabbat.ts';
+import { Labels } from './core/labels.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const configDir = process.env.HOME_CONFIG ?? join(root, 'config');
@@ -53,6 +54,7 @@ const catalog = () => {
   return existsSync(f) ? mapCatalog(JSON.parse(readFileSync(f, 'utf8')), devices.find(d => d.type === 'vitrea')?.names) : [];
 };
 const family = new Family(dataDir, catalog);
+const labels = new Labels(dataDir);
 
 // The house by spaces (config/spaces.json) laid over the catalog; `can` leaves out what the viewer may not see.
 type CatItem = { id: string; name: string; kind: string; room: string };
@@ -82,6 +84,11 @@ const spacesFor = (can: (it: CatItem) => boolean, withEmpty = false) => {
     .filter(m => m.steps.length && m.steps.every(s => s.it && can(s.it))).map(m => ({ ...m, steps: m.steps.map(s => ({ id: s.it!.id, action: s.action })) }));
   return { spaces: withEmpty ? out : out.filter(s => s.items.length), moments };
 };
+// What people see: names and notes from data/labels.json. Matching inside the hub stays on the original names.
+const labelled = (r: ReturnType<typeof spacesFor>) => ({
+  spaces: r.spaces.map(s => ({ ...s, items: s.items.map(it => ({ ...it, name: labels.name(it.id, it.name), orig: it.name, note: labels.note(it.id) })) })),
+  moments: r.moments.map(m => ({ ...m, name: labels.moment(m.name), orig: m.name })),
+});
 type Sp = { name: string; floor?: string; fav?: boolean; rooms?: string[]; items?: string[] };
 const houseEdit = (op: string, b: Record<string, unknown>): void => {
   const spaces: Sp[] = JSON.parse(readFileSync(existsSync(houseFile) ? houseFile : join(configDir, 'spaces.json'), 'utf8')).spaces ?? [];
@@ -126,8 +133,15 @@ const { broadcast, online } = startServer({
   schedules: () => schedules,
   shabbat: () => shabbat,
   activity,
-  spaces: spacesFor,
-  house: { get: () => spacesFor(() => true, true).spaces, edit: houseEdit },
+  spaces: can => labelled(spacesFor(can)),
+  house: { get: () => labelled(spacesFor(() => true, true)).spaces, edit: houseEdit },
+  labels,
+  relabel: r => {
+    const e = r.id ? state.entities.get(r.id) : undefined;
+    if (e) broadcast('entity', labels.present(e));
+    broadcast('labels', {});
+    ctx.log('info', 'hub', 'שינוי טקסט באפליקציה · ' + r.what);
+  },
   setup: {
     // Entered by the user on the hub PC. Tested against the controller first; saved locally only on success.
     vitrea: async (user, password) => {
@@ -151,7 +165,7 @@ async function runCommand(entity: string, action: string, value: number | undefi
     if (holy) return { ok: false, error: `${holy.title} · השליטה מהאפליקציה סגורה עד ${holy.end.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })}` };
     const dev = entity.split('.')[0];
     if (!(config.control?.devices ?? []).includes(dev)) return { ok: false, error: `השליטה ב-${dev} עוד לא נפתחה` };
-    const name = state.entities.get(entity)?.name ?? entity;
+    const name = labels.name(entity, state.entities.get(entity)?.name ?? entity);
     let res: { ok: boolean; error?: string };
     try {
       const pa = byDevice.get(dev);
@@ -183,11 +197,11 @@ const ctx: HubContext = {
 
 state.on('change', (next, prev) => {
   db.addHistory(next);
-  broadcast('entity', next);
+  broadcast('entity', labels.present(next));
   // Alert when a device goes offline / comes back. Media devices sleep, so only "critical" ones are warnings.
   if (prev && prev.online !== next.online && next.kind === 'device') {
     const lvl = critical.has(next.device) && !next.online ? 'warn' : 'info';
-    ctx.log(lvl, next.device, next.online ? `${next.name} חזר לפעול` : `${next.name} לא מגיב`);
+    ctx.log(lvl, next.device, next.online ? `${labels.name(next.id, next.name)} חזר לפעול` : `${labels.name(next.id, next.name)} לא מגיב`);
   }
   followLinks(next, prev);
 });

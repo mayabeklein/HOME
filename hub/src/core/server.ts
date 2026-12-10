@@ -9,6 +9,7 @@ import type { Inventory } from './inventory.ts';
 import type { Schedules } from './schedules.ts';
 import type { Shabbat } from './shabbat.ts';
 import type { Activity } from './activity.ts';
+import type { Labels } from './labels.ts';
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -34,7 +35,7 @@ function readJson(req: IncomingMessage, max = 4096): Promise<any> {
   });
 }
 
-export function startServer(opts: { host: string; port: number; appDir: string; state: State; db: Db; family: Family; inventory: Inventory; started: number; controlEnabled: boolean; setup?: SetupHandlers; command?: CommandHandler; phone?: (person: string) => { rows: string[]; hub: string }; restart?: () => void; schedules?: () => Schedules; shabbat?: () => Shabbat; activity?: Activity; house?: { get: () => unknown; edit: (op: string, b: Record<string, unknown>) => void }; spaces?: (can: (it: { id: string; name: string; kind: string; room: string }) => boolean) => unknown }) {
+export function startServer(opts: { host: string; port: number; appDir: string; state: State; db: Db; family: Family; inventory: Inventory; started: number; controlEnabled: boolean; setup?: SetupHandlers; command?: CommandHandler; phone?: (person: string) => { rows: string[]; hub: string }; restart?: () => void; schedules?: () => Schedules; shabbat?: () => Shabbat; activity?: Activity; house?: { get: () => unknown; edit: (op: string, b: Record<string, unknown>) => void }; spaces?: (can: (it: { id: string; name: string; kind: string; room: string }) => boolean) => unknown; labels?: Labels; relabel?: (r: { id?: string; what: string }) => void }) {
   const { state, db, family, activity } = opts;
   const clients = new Map<ServerResponse, Viewer>();
   // phones of this person with the app open right now (the hub PC's own preview does not count)
@@ -64,7 +65,8 @@ export function startServer(opts: { host: string; port: number; appDir: string; 
     if (e.group === 'media') return family.section(v.person, false, 'media');
     return false;
   };
-  const snapshot = (v: Viewer) => state.list().filter(e => visible(v, e));
+  const show = (e: Entity) => opts.labels ? opts.labels.present(e) : e;
+  const snapshot = (v: Viewer) => state.list().filter(e => visible(v, e)).map(show);
 
   const broadcast = (event: string, data: unknown) => {
     const msg = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
@@ -121,6 +123,7 @@ export function startServer(opts: { host: string; port: number; appDir: string; 
           return;
         }
         if (p === '/api/entities') return send(res, 200, snapshot(v));
+        if (p === '/api/labels') return send(res, 200, { texts: opts.labels?.texts() ?? {} });
         if (p === '/api/spaces') return send(res, 200, opts.spaces?.(it => family.can(v.person, v.admin, it)) ?? { spaces: [], moments: [] });
         if (p === '/api/health') return send(res, 200, { ok: true, started: opts.started, uptimeSec: Math.round(process.uptime()), entities: state.entities.size, control: opts.controlEnabled });
         if (p === '/api/command') {
@@ -146,6 +149,13 @@ export function startServer(opts: { host: string; port: number; appDir: string; 
         if (p.startsWith('/api/house/') && req.method === 'POST') {
           const b = await readJson(req);
           try { opts.house!.edit(p.slice('/api/house/'.length), b); return send(res, 200, { ok: true }); }
+          catch (e) { return send(res, 400, { ok: false, error: (e as Error).message }); }
+        }
+        // a parent renames a switch, a device or a moment, adds a note, or changes a text in the app: everyone sees it at once
+        if (p.startsWith('/api/labels/') && req.method === 'POST') {
+          if (!opts.labels) return send(res, 404, { ok: false, error: 'not available' });
+          const b = await readJson(req);
+          try { const r = opts.labels.edit(p.slice('/api/labels/'.length), b); opts.relabel?.(r); return send(res, 200, { ok: true }); }
           catch (e) { return send(res, 400, { ok: false, error: (e as Error).message }); }
         }
         if (p === '/api/log') return send(res, 200, db.logs(Number(url.searchParams.get('limit') ?? 200)));
