@@ -170,9 +170,9 @@ const momentEdit = (op: string, b: Record<string, unknown>): void => {
     if (raw.length > 20) throw new Error('עד 20 פעולות ברגע');
     const steps: MStep[] = raw.map(s => {
       const action = String(s?.action ?? '');
-      if (s?.group) { if (!gnames.has(String(s.group))) throw new Error('הקבוצה "' + s.group + '" לא נמצאה'); return { group: String(s.group), action }; }
+      if (s?.group) { if (!gnames.has(String(s.group))) throw new Error('הקבוצה "' + s.group + '" לא נמצאה'); const gk = spacesFor(() => true, true).groups.find(g => g.name === String(s.group))?.kind ?? ''; if (!actsFor(gk).includes(action)) throw new Error('פעולה לא מתאימה ל' + s.group); return { group: String(s.group), action }; }
       if (s?.item) { const it = cat.find(i => i.name.trim() === String(s.item).trim()); if (!it) throw new Error('הפריט "' + s.item + '" לא נמצא'); if (!actsFor(it.kind).includes(action)) throw new Error('פעולה לא מתאימה ל' + it.name); return { item: it.name, action }; }
-      if (Array.isArray(s?.kinds) && s.kinds.every(k => KINDHE[k])) return { kinds: s.kinds.map(String), ...(s.name ? { name: String(s.name) } : {}), ...(s.floor ? { floor: String(s.floor) } : {}), action };
+      if (Array.isArray(s?.kinds) && s.kinds.length && s.kinds.every(k => KINDHE[k])) { if (!actsFor(String(s.kinds[0])).includes(action)) throw new Error('פעולה לא מתאימה'); return { kinds: s.kinds.map(String), ...(s.name ? { name: String(s.name) } : {}), ...(s.floor ? { floor: String(s.floor) } : {}), action }; }
       throw new Error('פעולה לא מוכרת ברגע');
     });
     if (steps.some(s => !['on', 'off', 'open', 'close'].includes(s.action))) throw new Error('פעולה לא מוכרת');
