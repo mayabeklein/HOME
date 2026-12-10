@@ -1,0 +1,4 @@
+// KLEIN: reboot by itself at 04:00 (after the 03:30 backup), only when an installed update needs it (set 2026-12-10)
+Unattended-Upgrade::Automatic-Reboot "true";
+Unattended-Upgrade::Automatic-Reboot-WithUsers "true";
+Unattended-Upgrade::Automatic-Reboot-Time "04:00";
