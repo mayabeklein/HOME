@@ -23,6 +23,8 @@
     { "name": "תריסים למטה · קומה שנייה", "icon": "blind", "do": [{ "kinds": ["blind"], "name": "תריס", "floor": "קומה שנייה", "action": "close" }] },
     { "name": "כיבוי מזגנים", "icon": "ac", "do": [{ "kinds": ["button"], "name": "מזגן", "action": "off" }] },
     { "name": "לילה טוב", "icon": "bed", "do": [{ "kinds": ["light"], "action": "off" }, { "kinds": ["blind"], "name": "תריס", "action": "close" }] },
-    { "name": "יוצאים", "icon": "door", "do": [{ "kinds": ["light"], "action": "off" }, { "kinds": ["button"], "name": "מזגן", "action": "off" }] }
+    { "name": "יוצאים", "icon": "door", "do": [{ "kinds": ["light"], "action": "off" }, { "kinds": ["button"], "name": "מזגן", "action": "off" }] },
+    { "name": "כיבוי אורות חוץ", "icon": "moon", "do": [{ "kinds": ["light"], "floor": "בחוץ", "action": "off" }, { "kinds": ["light"], "name": "מאור חזית", "action": "off" }, { "kinds": ["light"], "name": "ספוטים כניסה", "action": "off" }, { "kinds": ["light"], "name": "גינון כניסה", "action": "off" }] },
+    { "name": "הדלקת אורות כניסה", "icon": "door", "do": [{ "kinds": ["light"], "name": "מאור חזית", "action": "on" }, { "kinds": ["light"], "name": "ספוטים כניסה", "action": "on" }, { "kinds": ["light"], "name": "גינון כניסה", "action": "on" }] }
   ]
 }
