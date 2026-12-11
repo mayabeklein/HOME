@@ -1283,7 +1283,7 @@ function renderShab() {
   const act = x => SHAB.actions[SHAB.targets.find(t => t.id === x.entity)?.kind]?.[x.action] || x.action;
   const steps = s.steps.map(x => x.id === shabOpen ? stepForm(x)
     : `<div class="prow" data-step-open="${esc(x.id)}" style="cursor:pointer"><span>${esc(name(x.entity))} · ${esc(act(x))}<small>${stepWhen(x)}</small></span></div>`).join('');
-  const plan = SHAB.plan.length ? `<div class="lab" style="margin-top:14px">מה יקרה ב${esc(w.title)} הקרובה</div>${SHAB.plan.map(p => `<div class="prow plan"><span>${esc(p.text)}</span><small>${dayHm(p.t)}</small></div>`).join('')}` : '';
+  const plan = SHAB.plan.length ? `<div class="lab" style="margin-top:14px">${s.enabled ? 'מה יקרה' : 'מה היה קורה (השעון כבוי)'} ב${esc(w.title)} הקרובה</div>${SHAB.plan.map(p => `<div class="prow plan"><span>${esc(p.text)}</span><small>${dayHm(p.t)}</small></div>`).join('')}` : '';
   const settings = shabSettings ? `<form class="setup profile" id="hset" autocomplete="off">
       <label>כניסה: כמה דקות לפני השקיעה<input data-h="candleMin" type="number" inputmode="numeric" min="0" max="90" value="${s.candleMin}"></label>
       <label>יציאה לפי<select data-h="exitMode"><option value="degrees"${s.exitMode === 'degrees' ? ' selected' : ''}>צאת הכוכבים (השמש מתחת לאופק)</option><option value="minutes"${s.exitMode === 'minutes' ? ' selected' : ''}>מספר דקות קבוע אחרי השקיעה</option></select></label>
@@ -1297,7 +1297,8 @@ function renderShab() {
     <div class="h">שעון שבת${sw(s.enabled, 'data-hon aria-label="שעון שבת פעיל"')}</div>
     ${w ? `<div class="meta">${esc(w.title)}: כניסה ${dayHm(w.start)} · יציאה ${dayHm(w.end)}</div>` : ''}
     ${st ? `<div class="meta"><b>${st.locked ? 'עכשיו: האפליקציה סגורה' : 'עכשיו: מצב שבת, האפליקציה פתוחה'}</b></div><div class="rowbtns flat"><button type="button" class="ghost" data-hact="override" data-on="${st.locked ? 1 : 0}">${st.locked ? 'פתיחת האפליקציה (לחירום)' : 'החזרת הנעילה'}</button></div>` : ''}
-    <div class="meta small">בשבת ובחג רצה רק התוכנית שכאן. התזמונים הרגילים והכיבוי האוטומטי נחים${s.lock ? ', והאפליקציה סגורה' : ''}. המפסקים בקיר ממשיכים לעבוד כרגיל.</div>
+    ${w && !st && w.start - Date.now() < 2 * 86400000 && (!s.enabled || !s.steps.length) ? `<div class="meta bad-text"><b>${!s.enabled ? `שעון השבת כבוי: ב${esc(w.title)} הקרובה הוא לא יעשה כלום.` : 'שעון השבת פעיל, אבל אין בתוכנית אף פעולה.'}</b></div>` : ''}
+    <div class="meta small">בשבת ובחג שעון השבת קובע לבד עבור כל פריט שבתוכנית שלו. שאר התזמונים הרגילים ממשיכים כרגיל${s.lock ? ', והאפליקציה סגורה' : ''}. המפסקים בקיר ממשיכים לעבוד. אם שרת הבית נכבה באמצע, בחזרתו הוא משלים את מה שהוחמץ.</div>
     <div class="lab" style="margin-top:14px">תוכנית השבת</div>
     ${steps || '<div class="meta">עוד אין פעולות בתוכנית.</div>'}
     ${shabOpen === 'new' ? stepForm({}) : '<div class="rowbtns flat"><button type="button" class="ghost" data-hact="add">הוספת פעולה</button><button type="button" class="ghost" data-hact="settings">' + (shabSettings ? 'סגירת הזמנים' : 'זמני כניסה ויציאה') + '</button></div>'}

@@ -49,11 +49,13 @@ export class Shabbat {
     renameSync(tmp, this.file);
   }
 
-  private comesIn(eve: Date): Date { return new Date(sun(eve, this.loc.lat, this.loc.lon).sunset.getTime() - this.s.candleMin * 60000); }
+  // Whole minutes, on the careful side as the printed calendars do: coming in is rounded down (earlier), going out up (later).
+  private comesIn(eve: Date): Date { return new Date(Math.floor((sun(eve, this.loc.lat, this.loc.lon).sunset.getTime() - this.s.candleMin * 60000) / 60000) * 60000); }
   private goesOut(day: Date): Date {
-    return this.s.exitMode === 'minutes'
-      ? new Date(sun(day, this.loc.lat, this.loc.lon).sunset.getTime() + this.s.exitMin * 60000)
-      : sun(day, this.loc.lat, this.loc.lon, 90 + this.s.exitDegrees).sunset;
+    const t = this.s.exitMode === 'minutes'
+      ? sun(day, this.loc.lat, this.loc.lon).sunset.getTime() + this.s.exitMin * 60000
+      : sun(day, this.loc.lat, this.loc.lon, 90 + this.s.exitDegrees).sunset.getTime();
+    return new Date(Math.ceil(t / 60000) * 60000);
   }
   // Shabbat and festival stretches around a date: holy days that touch each other form one stretch.
   windows(now = new Date(), ahead = 16): Window[] {
@@ -92,21 +94,47 @@ export class Shabbat {
     return out;
   }
 
+  // Works on state, not on the passing moment: whatever is due and not yet done is done now, so a programme step
+  // missed while the hub was off or restarting is caught up as soon as it is back (a known weak spot of
+  // transition-based home automations on Shabbat). For each thing only its latest due step counts - an older one
+  // it overtook is not replayed. After the stretch is over nothing missed is replayed (the family is back in charge).
+  private tries = new Map<string, number>();
+  private busy = false;
   async tick(now = new Date()): Promise<void> {
-    if (!this.s.enabled) return;
-    const span = 4 * 3600_000;
+    if (!this.s.enabled || this.busy) return;
+    this.busy = true;
+    try { await this.pass(now); } finally { this.busy = false; }
+  }
+  private async pass(now: Date): Promise<void> {
+    const span = 4 * 3600_000, n = now.getTime();
     for (const w of this.windows(now)) {
-      if (now.getTime() < w.start.getTime() - span || now.getTime() > w.end.getTime() + span) continue;
-      for (const st of this.s.steps) for (const t of this.times(st, w)) {
-        const key = `${st.id}@${t.getTime()}`;
-        if (now.getTime() < t.getTime() || now.getTime() - t.getTime() > LATE_MS || this.s.fired.includes(key)) continue;
-        const [action, value] = toCommand(st.entity, st.action);
-        const res = await this.deps.run(st.entity, action, value, `שעון שבת · ${w.title}`);
-        if (res.ok) { this.s.fired = [...this.s.fired, key].slice(-300); this.save(); }
+      if (n < w.start.getTime() - span || n > w.end.getTime() + span) continue;
+      const due = new Map<string, { st: Step; t: number; key: string }[]>();
+      for (const st of this.s.steps) for (const d of this.times(st, w)) {
+        const t = d.getTime(), key = `${st.id}@${t}`;
+        if (t > n || this.s.fired.includes(key)) continue;
+        due.set(st.entity, [...(due.get(st.entity) ?? []), { st, t, key }]);
+      }
+      for (const list of due.values()) {
+        list.sort((a, b) => a.t - b.t);
+        const last = list[list.length - 1], keys = list.map(x => x.key);
+        const done = () => { this.s.fired = [...this.s.fired, ...keys].slice(-300); this.save(); keys.forEach(k => this.tries.delete(k)); };
+        const late = n - last.t > LATE_MS;
+        if (late && n > w.end.getTime() + LATE_MS) { done(); continue; }
+        const tried = this.tries.get(last.key) ?? 0;
+        if (tried >= 5) { this.deps.log('error', `שעון השבת ויתר אחרי 5 ניסיונות: ${last.st.entity} · ${last.st.action}`); done(); continue; }
+        const [action, value] = toCommand(last.st.entity, last.st.action);
+        const res = await this.deps.run(last.st.entity, action, value, `שעון שבת · ${w.title}${late ? ' (השלמה)' : ''}`);
+        if (res.ok) { if (late) this.deps.log('warn', `שעון השבת השלים פעולה שהוחמצה: ${last.st.entity} · ${last.st.action}`); done(); }
+        else this.tries.set(last.key, tried + 1);
       }
     }
   }
-  start(): void { this.timer = setInterval(() => { void this.tick().catch(() => {}); }, 30000); }
+  start(): void {
+    const go = () => { void this.tick().catch(e => this.deps.log('error', `שעון השבת: ${(e as Error).message}`)); };
+    setTimeout(go, 20000);                                  // right after a restart: catch up what was missed
+    this.timer = setInterval(go, 30000);
+  }
   stop(): void { if (this.timer) clearInterval(this.timer); }
 
   status(now = new Date()): { locked: boolean; active: boolean; title: string; end: number } | null {
