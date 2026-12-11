@@ -298,6 +298,22 @@ main { padding:0 16px; max-width:1180px; }
 .hero { margin:18px 2px 6px; }
 .hero h1 { font-family:var(--serif); font-weight:400; font-size:34px; margin:0; line-height:1.15; }
 .hero p { margin:6px 0 0; color:var(--stone); font-size:15.5px; line-height:1.45; }
+/* the top of the home screen: both dates, the weather, what is coming up, what was left running */
+.today { margin:14px 0 4px; padding:14px 16px; border:1px solid var(--line); border-radius:18px; background:rgba(var(--panel-rgb),.55); }
+.today .dates { display:flex; flex-wrap:wrap; gap:4px 8px; font-family:var(--serif); font-size:17px; color:var(--text); }
+.today .dates i { font-style:normal; color:var(--brass); }
+.today .sky { display:grid; grid-template-columns:auto auto 1fr; align-items:center; gap:2px 10px; margin-top:12px; color:var(--stone); font-size:14.5px; }
+.today .sky svg { width:26px; height:26px; color:var(--brass); grid-row:span 2; }
+.today .sky b { font-family:var(--serif); font-weight:400; font-size:28px; color:var(--text); grid-row:span 2; }
+.today .sky small { font-size:13px; }
+.today h3 { margin:14px 0 6px; font-size:12.5px; font-weight:500; letter-spacing:.04em; color:var(--brass); }
+.today ul { list-style:none; margin:0; padding:0; display:grid; gap:7px; }
+.today li { display:grid; grid-template-columns:20px 1fr auto; align-items:center; gap:10px; font-size:14.5px; color:var(--stone); }
+.today li svg { width:18px; height:18px; color:var(--brass); }
+.today li b { font-weight:500; color:var(--text); }
+.today li small { font-size:13px; color:var(--stone); white-space:nowrap; }
+.today .remind { margin-top:12px; padding-top:10px; border-top:1px solid var(--line); }
+.today .remind svg { color:var(--candle); }
 #crumb { margin-bottom:16px; }
 .crumb-back { display:inline-flex; align-items:center; gap:5px; margin-bottom:9px; padding:5px 11px 5px 9px; border:1px solid var(--line); border-radius:20px; background:rgba(var(--panel-rgb),.6); color:var(--stone); font:inherit; font-size:13px; cursor:pointer; }
 .crumb-back:hover { border-color:var(--hair); color:var(--linen); }

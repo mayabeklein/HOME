@@ -17,7 +17,7 @@ export type Settings = { enabled: boolean; candleMin: number; exitMode: 'degrees
 export type Window = { start: Date; end: Date; title: string };
 
 // The weekly portion of the Shabbat inside a window (null on a festival Shabbat or a window with no Shabbat).
-function weekly(w: Window): string | null {
+export function weekly(w: Window): string | null {
   for (let d = new Date(w.start); d <= w.end; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) if (d.getDay() === 6) return parasha(d);
   return null;
 }

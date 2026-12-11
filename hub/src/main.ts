@@ -25,6 +25,7 @@ import { Inventory } from './core/inventory.ts';
 import { Schedules } from './core/schedules.ts';
 import { Shabbat } from './core/shabbat.ts';
 import { Labels } from './core/labels.ts';
+import { Today } from './core/today.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const configDir = process.env.HOME_CONFIG ?? join(root, 'config');
@@ -206,6 +207,7 @@ const { broadcast, online } = startServer({
   command: (entity, action, value, who) => runCommand(entity, action, value, who),
   schedules: () => schedules,
   shabbat: () => shabbat,
+  today: can => today.get(new Date(), can),
   activity,
   spaces: can => labelled(spacesFor(can)),
   house: { get: () => labelled(spacesFor(() => true, true)).spaces, edit: houseEdit },
@@ -333,6 +335,14 @@ const shabbat = new Shabbat(dataDir, place, {
   targets,
   run: (e, a, v, who) => runCommand(e, a, v, who, true),
   log: (level, msg) => ctx.log(level as 'info' | 'warn' | 'error', 'shabbat', msg),
+});
+// The top of the home screen: dates, what is coming up, the weather outside, and what has been left running.
+const today = new Today(place, {
+  shabbat: () => shabbat,
+  people: () => family.people,
+  running: () => state.list().filter(e => e.id.startsWith('vitrea.') && e.online !== false && (e.state as { on?: boolean })?.on)
+    .map(e => ({ id: e.id, name: e.name, kind: e.kind, room: e.room ?? 'ללא חדר', since: e.changed })),
+  log: (level, msg) => ctx.log(level, 'hub', msg),
 });
 // The timetable may also carry out a whole moment ("כיבוי מזגנים" = every AC in the house): its steps are worked out
 // again at the hour, so an item added later is included.

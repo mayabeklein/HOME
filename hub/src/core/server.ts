@@ -35,7 +35,7 @@ function readJson(req: IncomingMessage, max = 4096): Promise<any> {
   });
 }
 
-export function startServer(opts: { host: string; port: number; appDir: string; state: State; db: Db; family: Family; inventory: Inventory; started: number; controlEnabled: boolean; setup?: SetupHandlers; command?: CommandHandler; phone?: (person: string) => { rows: string[]; hub: string }; restart?: () => void; schedules?: () => Schedules; shabbat?: () => Shabbat; activity?: Activity; house?: { get: () => unknown; edit: (op: string, b: Record<string, unknown>) => void }; moments?: { get: () => unknown; edit: (op: string, b: Record<string, unknown>) => void }; spaces?: (can: (it: { id: string; name: string; kind: string; room: string }) => boolean) => unknown; labels?: Labels; relabel?: (r: { id?: string; what: string }) => void }) {
+export function startServer(opts: { host: string; port: number; appDir: string; state: State; db: Db; family: Family; inventory: Inventory; started: number; controlEnabled: boolean; setup?: SetupHandlers; command?: CommandHandler; phone?: (person: string) => { rows: string[]; hub: string }; restart?: () => void; schedules?: () => Schedules; shabbat?: () => Shabbat; today?: (can: (it: { id: string; name: string; kind: string; room: string }) => boolean) => unknown; activity?: Activity; house?: { get: () => unknown; edit: (op: string, b: Record<string, unknown>) => void }; moments?: { get: () => unknown; edit: (op: string, b: Record<string, unknown>) => void }; spaces?: (can: (it: { id: string; name: string; kind: string; room: string }) => boolean) => unknown; labels?: Labels; relabel?: (r: { id?: string; what: string }) => void }) {
   const { state, db, family, activity } = opts;
   const clients = new Map<ServerResponse, Viewer>();
   // phones of this person with the app open right now (the hub PC's own preview does not count)
@@ -124,6 +124,7 @@ export function startServer(opts: { host: string; port: number; appDir: string; 
         }
         if (p === '/api/entities') return send(res, 200, snapshot(v));
         if (p === '/api/labels') return send(res, 200, { texts: opts.labels?.texts() ?? {} });
+        if (p === '/api/today' && req.method === 'GET') return send(res, 200, opts.today?.(it => family.can(v.person, v.admin, it)) ?? null);
         if (p === '/api/spaces') return send(res, 200, opts.spaces?.(it => family.can(v.person, v.admin, it)) ?? { spaces: [], moments: [] });
         if (p === '/api/health') return send(res, 200, { ok: true, started: opts.started, uptimeSec: Math.round(process.uptime()), entities: state.entities.size, control: opts.controlEnabled });
         if (p === '/api/command') {
