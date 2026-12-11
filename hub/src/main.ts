@@ -352,24 +352,31 @@ const runOne = async (entity: string, action: string, value: number | undefined,
 // day (sending it again only floods the controller). On 2026-12-11 the whole house was re-sent ~20 times in 10 minutes.
 const groupDone = new Map<string, Set<string>>();
 const NO_LINK = /אין קשר/;
-const runScheduled = async (entity: string, action: string, value: number | undefined, who: string) => {
-  const held = shabbatHolds();
-  const many = async (steps: { id: string; action: string }[]) => {
+const runSteps = async (tag: string, steps: { id: string; action: string; value?: number }[], who: string, held = shabbatHolds()) => {
     const day = new Date().toLocaleDateString('sv');
     for (const k of groupDone.keys()) if (!k.startsWith(day)) groupDone.delete(k);
-    const key = `${day}|${entity}|${action}|${who}`;
+    const key = `${day}|${tag}|${who}`;
     const done = groupDone.get(key) ?? new Set<string>(); groupDone.set(key, done);
     let failed = 0, lost = 0;
     for (const st of steps) {
       if (done.has(st.id)) continue;
-      const r = await runOne(st.id, st.action, undefined, who, held) as { ok: boolean; error?: string };
+      const r = await runOne(st.id, st.action, st.value, who, held) as { ok: boolean; error?: string };
       if (r.ok) done.add(st.id);
       else if (NO_LINK.test(r.error ?? '')) { done.add(st.id); lost++; }
       else failed++;
     }
     if (lost) ctx.log('warn', 'schedule', `${who} · ${lost} פריטים בלי קשר לבקר - לא ננסה שוב היום`);
     return failed ? { ok: false, error: `${failed} מתוך ${steps.length} לא בוצעו` } : { ok: true };
-  };
+};
+// a rule of several things: a group among them stands for its members
+const runMany = async (tag: string, steps: { id: string; action: string; value: number | undefined }[], who: string) =>
+  runSteps(tag, steps.flatMap(st => {
+    if (!st.id.startsWith(GROUP)) return [st];
+    return (groupNamed(st.id.slice(GROUP.length))?.ids ?? []).map(id => ({ id, action: st.action, value: undefined }));
+  }), who);
+const runScheduled = async (entity: string, action: string, value: number | undefined, who: string) => {
+  const held = shabbatHolds();
+  const many = (steps: { id: string; action: string }[]) => runSteps(`${entity}|${action}`, steps, who, held);
   if (entity.startsWith(GROUP)) {
     const g = groupNamed(entity.slice(GROUP.length));
     if (!g) return { ok: false, error: 'הקבוצה לא נמצאה' };
@@ -382,9 +389,9 @@ const runScheduled = async (entity: string, action: string, value: number | unde
 };
 const schedules = new Schedules(dataDir, place, {
   targets: () => { const sp = spacesFor(() => true); return [...targets(),
-    ...sp.groups.map(g => ({ id: GROUP + g.name, name: `${g.name} (${g.ids.length})`, room: 'קבוצות', kind: g.kind })),
+    ...sp.groups.map(g => ({ id: GROUP + g.name, name: `${g.name} (${g.ids.length})`, room: 'קבוצות', kind: g.kind, members: g.ids })),
     ...sp.moments.map(m => ({ id: MOMENT + m.name, name: labels.moment(m.name), room: 'רגעים', kind: 'moment' }))]; },
-  run: runScheduled,
+  run: runScheduled, runMany,
   isOn: id => { const st = state.entities.get(id)?.state as Record<string, unknown> | undefined; return st ? (id.startsWith('vitrea.') ? !!st.on : st.power === 'on') : undefined; },
   log: (level, msg) => ctx.log(level as 'info' | 'warn' | 'error', 'schedule', msg),
 });

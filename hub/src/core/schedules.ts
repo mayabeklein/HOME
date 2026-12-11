@@ -22,8 +22,13 @@ export type Rule = {
   last: string;          // local date (YYYY-MM-DD) of the last run, so a rule runs once a day
   end?: string;          // HH:MM of the opposite action, '' = none
   lastEnd?: string;      // local date of the last end run
+  custom?: boolean; // the name was typed by the family, not made by the hub
+  items?: string[];      // two or more things done together by one rule (entity is then the first of them)
 };
-export type Target = { id: string; name: string; room: string; kind: string };
+export type Target = { id: string; name: string; room: string; kind: string; members?: string[] };
+export type Step = { id: string; action: string; value: number | undefined };
+// a moment or a scene is carried out on its own; everything else can share a rule with other things
+const ALONE = new Set(['scene', 'moment']);
 
 // what may be asked of each kind of thing, and the words shown for it
 export const ACTIONS: Record<string, Record<string, string>> = {
@@ -75,6 +80,7 @@ export class Schedules {
   private deps: {
     targets: () => Target[];
     run: (entity: string, action: string, value: number | undefined, who: string) => Promise<{ ok: boolean; error?: string }>;
+    runMany: (key: string, steps: Step[], who: string) => Promise<{ ok: boolean; error?: string }>;
     isOn: (entity: string) => boolean | undefined;
     paused?: () => boolean;      // true on Shabbat and festivals: the ordinary timetable rests
     log: (level: string, msg: string) => void;
@@ -122,17 +128,21 @@ export class Schedules {
   }
 
   // the command that a rule's action stands for
-  private command(r: Rule): [string, number | undefined] {
+  private command(r: Rule, entity = r.entity): [string, number | undefined] {
     // a boiler switched on by the timetable runs for the rule's own minutes and then switches itself off
-    if (r.trigger !== 'after-on' && r.action === 'on' && this.deps.targets().find(t => t.id === r.entity)?.kind === 'boiler') return ['on', r.minutes];
-    if (r.entity.startsWith('group:')) return [r.action, undefined];
-    if (r.entity.startsWith('vitrea.')) return [r.action === 'run' ? 'on' : r.trigger === 'after-on' ? 'off' : r.action, undefined];
+    if (r.trigger !== 'after-on' && r.action === 'on' && this.deps.targets().find(t => t.id === entity)?.kind === 'boiler') return ['on', r.minutes];
+    if (entity.startsWith('group:')) return [r.action, undefined];
+    if (entity.startsWith('vitrea.')) return [r.action === 'run' ? 'on' : r.trigger === 'after-on' ? 'off' : r.action, undefined];
     if (r.action === 'z2off') return ['z2power', 0];
     return ['power', r.trigger === 'after-on' || r.action === 'off' ? 0 : 1];
   }
-  private endCommand(r: Rule): [string, number | undefined] {
+  private endCommand(r: Rule, entity = r.entity): [string, number | undefined] {
     const opp = OPPOSITE[r.action];
-    return r.entity.startsWith('vitrea.') || r.entity.startsWith('group:') ? [opp, undefined] : ['power', 0];
+    return entity.startsWith('vitrea.') || entity.startsWith('group:') ? [opp, undefined] : ['power', 0];
+  }
+  // a rule of several things: one step per thing
+  private steps(r: Rule, end: boolean): Step[] {
+    return (r.items ?? [r.entity]).map(id => { const [action, value] = end ? this.endCommand(r, id) : this.command(r, id); return { id, action, value }; });
   }
 
   async tick(now = new Date()): Promise<void> {
@@ -150,15 +160,16 @@ export class Schedules {
         continue;
       }
       const today = dayKey(now);
-      const jobs: [Date | null, 'last' | 'lastEnd', () => [string, number | undefined]][] = [[this.due(r, now), 'last', () => this.command(r)], [this.dueEnd(r, now), 'lastEnd', () => this.endCommand(r)]];
-      for (const [t, key, cmd] of jobs) {
+      const jobs: [Date | null, 'last' | 'lastEnd'][] = [[this.due(r, now), 'last'], [this.dueEnd(r, now), 'lastEnd']];
+      for (const [t, key] of jobs) {
         if (!t || r[key] === today || now.getTime() < t.getTime()) continue;
         if (now.getTime() - t.getTime() > LATE_MS) {
           if (!this.complained.has(r.id + key + today)) { this.complained.add(r.id + key + today); r[key] = today; this.save(); this.deps.log('warn', `התזמון "${r.name}" לא בוצע היום (המערכת או הבקר לא היו זמינים בזמן)`); }
           continue;
         }
-        const [action, value] = cmd();
-        const res = await this.deps.run(r.entity, action, value, `תזמון · ${r.name}`);
+        const who = `תזמון · ${r.name}`;
+        const res = r.items?.length ? await this.deps.runMany(`${r.id}|${key}`, this.steps(r, key === 'lastEnd'), who)
+          : await this.deps.run(r.entity, ...(key === 'lastEnd' ? this.endCommand(r) : this.command(r)), who);
         if (res.ok) { r[key] = today; this.save(); }      // on failure it is tried again every half minute, for 10 minutes
       }
     }
@@ -175,16 +186,24 @@ export class Schedules {
     };
   }
   upsert(b: Record<string, unknown>): Rule {
-    const target = this.deps.targets().find(t => t.id === b.entity);
-    if (!target) throw new Error('בוחרים מה להפעיל');
+    const all = this.deps.targets();
+    // one thing (entity) or several things done together (items)
+    const ids = [...new Set((Array.isArray(b.items) && b.items.length ? b.items : [b.entity]).map(String))];
+    const picked = ids.map(id => all.find(t => t.id === id));
+    if (!picked.length || picked.some(t => !t)) throw new Error('בוחרים מה להפעיל');
+    const list = picked as Target[], target = list[0];
+    if (list.length > 1 && list.some(t => ALONE.has(t.kind))) throw new Error('רגע או תרחיש מתוזמנים לבד, לא יחד עם דברים אחרים');
     const trigger = String(b.trigger) as Rule['trigger'];
     if (!['time', 'sunrise', 'sunset', 'after-on'].includes(trigger)) throw new Error('בוחרים מתי');
+    if (trigger === 'after-on' && list.length > 1) throw new Error('כיבוי אוטומטי נקבע לכל פריט בנפרד');
     const allowed = ACTIONS[target.kind] ?? {};
     let action = String(b.action ?? '');
     if (trigger === 'after-on') {
       if (target.kind === 'scene' || target.kind === 'blind' || target.kind === 'moment' || target.kind === 'group' || target.kind === 'blindgroup') throw new Error('כיבוי אוטומטי מתאים רק למה שנדלק ונכבה');
       action = 'off';
     } else if (!allowed[action]) throw new Error('הפעולה לא מתאימה לפריט הזה');
+    const misfit = list.find(t => !ACTIONS[t.kind]?.[action]);
+    if (misfit) throw new Error(`"${misfit.name}" לא יכול ${allowed[action]}. מוציאים אותו או מוסיפים תזמון נפרד`);
     const time = String(b.time ?? '');
     const hhmm = /^([01]\d|2[0-3]):[0-5]\d$/;
     if (trigger === 'time' && !hhmm.test(time)) throw new Error('חסרה שעה');
@@ -198,9 +217,15 @@ export class Schedules {
     const days = Array.isArray(b.days) ? [...new Set(b.days.map(Number).filter(d => d >= 0 && d <= 6))].sort() : [];
     let r = b.id ? this.rules.find(x => x.id === b.id) : undefined;
     if (!r) { r = { id: 's' + randomBytes(4).toString('hex'), name: '', enabled: true, entity: '', action: '', trigger, time: '', offset: 0, minutes: 60, days: [], last: '' }; this.rules.push(r); }
-    const what = trigger === 'after-on' ? `${target.name} · כיבוי אוטומטי` : `${target.name} · ${allowed[action]}${end ? ' ו' + allowed[OPPOSITE[action]] : ''}${target.kind === 'boiler' && action === 'on' ? ` ל-${minutes} דק׳` : ''}`;
+    const label = list.length > 1 ? `${target.name} ועוד ${list.length - 1}` : target.name;
+    const what = trigger === 'after-on' ? `${label} · כיבוי אוטומטי` : `${label} · ${allowed[action]}${end ? ' ו' + allowed[OPPOSITE[action]] : ''}${target.kind === 'boiler' && action === 'on' ? ` ל-${minutes} דק׳` : ''}`;
+    if (list.length > 1) r.items = list.map(t => t.id); else delete r.items;
+    // a name the family typed stays; a name the hub made follows what the rule does (e.g. after an item is taken out)
+    const given = String(b.name ?? '').trim().slice(0, 60);
+    const custom = !!given && (given !== r.name || !!r.custom);
+    if (custom) r.custom = true; else delete r.custom;
     Object.assign(r, { entity: target.id, action, trigger, time: trigger === 'time' ? time : '', offset, minutes, days: days.length === 7 ? [] : days,
-      name: String(b.name ?? '').trim().slice(0, 60) || what, enabled: b.enabled === undefined ? r.enabled : !!b.enabled, last: '', end, lastEnd: '' });
+      name: custom ? given : what, enabled: b.enabled === undefined ? r.enabled : !!b.enabled, last: '', end, lastEnd: '' });
     // a rule saved after today's hour has passed starts tomorrow, not immediately
     const t = this.due(r, new Date()), te = this.dueEnd(r, new Date());
     if (t && t.getTime() <= Date.now()) r.last = dayKey(new Date());
@@ -214,8 +239,15 @@ export class Schedules {
     r.enabled = enabled; this.save();
   }
   /** a moment was renamed: rules that run it follow the new name */
-  retarget(from: string, to: string): void { let n = 0; for (const r of this.rules) if (r.entity === from) { r.entity = to; n++; } if (n) this.save(); }
+  retarget(from: string, to: string): void {
+    let n = 0;
+    for (const r of this.rules) {
+      if (r.entity === from) { r.entity = to; n++; }
+      if (r.items?.includes(from)) { r.items = r.items.map(x => x === from ? to : x); n++; }
+    }
+    if (n) this.save();
+  }
   /** names of the rules that run this entity */
-  usedBy(entity: string): string[] { return this.rules.filter(r => r.entity === entity).map(r => r.name); }
+  usedBy(entity: string): string[] { return this.rules.filter(r => r.entity === entity || r.items?.includes(entity)).map(r => r.name); }
   remove(id: string): void { this.rules = this.rules.filter(x => x.id !== id); this.save(); }
 }

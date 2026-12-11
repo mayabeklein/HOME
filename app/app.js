@@ -1320,21 +1320,60 @@ function ruleWhen(r) {
   const base = r.trigger === 'sunrise' ? 'הזריחה' : 'השקיעה';
   return `${days}, ${r.offset ? Math.abs(r.offset) + ' דקות ' + (r.offset < 0 ? 'לפני ' : 'אחרי ') : 'עם '}${base}${end}`;
 }
-function autoForm(r) {
+// the "what" of a rule: chosen things as chips (tap ✕ to take one out), a search box and the house by rooms
+const ALONE = new Set(['scene', 'moment']);
+const pickedOf = r => (r.items?.length ? r.items : r.entity ? [r.entity] : []).filter(id => AUTO.targets.some(t => t.id === id));
+function pickActs(picked) {
+  const kinds = [...new Set(picked.map(id => AUTO.targets.find(t => t.id === id).kind))];
+  const first = AUTO.actions[kinds[0]] || {};
+  return Object.fromEntries(Object.entries(first).filter(([k]) => kinds.every(kd => AUTO.actions[kd]?.[k])));
+}
+function picker(r, picked, trig) {
+  const byId = id => AUTO.targets.find(t => t.id === id);
+  const acts = picked.length ? pickActs(picked) : null;
+  const lone = picked.length && (trig === 'after-on' || ALONE.has(byId(picked[0]).kind));
+  // what may join what is already chosen: same kind of action, no moment or scene in a mix
+  const fits = t => !picked.length || lone || (!ALONE.has(t.kind) && Object.keys(acts).some(k => AUTO.actions[t.kind]?.[k]));
   const groups = {};
-  for (const t of AUTO.targets) (groups[t.room] ??= []).push(t);
+  for (const t of AUTO.targets) if (fits(t)) (groups[t.room] ??= []).push(t);
   const rank = k => k === 'קבוצות' ? -1 : k === 'רגעים' ? 1 : 0;
   const rooms = Object.keys(groups).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b, 'he'));
-  const target = AUTO.targets.find(t => t.id === r.entity) || AUTO.targets[0];
-  const acts = AUTO.actions[target?.kind] || {};
+  const q = (r._q || '').trim(), open = new Set(r._open || []);
+  const chips = picked.map(id => { const t = byId(id); return `<span class="pchip">${esc(t.name)}${t.members?.length ? `<button type="button" class="pmore" data-expand="${esc(id)}">פירוט</button>` : ''}<button type="button" class="px" data-unpick="${esc(id)}" aria-label="להוציא את ${esc(t.name)}">✕</button></span>`; }).join('');
+  return `<div class="lab"><span>מה${picked.length > 1 ? ` · ${picked.length} פריטים` : ''}</span>
+    <div class="pick">
+      <div class="psel">${chips || '<span class="meta small">עוד לא נבחר כלום. בוחרים מהרשימה למטה.</span>'}</div>
+      ${picked.length > 1 ? '<div class="meta small">לוחצים ✕ כדי להוציא פריט. "פירוט" פותח קבוצה לפריטים, וכך אפשר להוציא רק חלק ממנה.</div>' : picked.length && byId(picked[0]).members ? '<div class="meta small">"פירוט" פותח את הקבוצה לפריטים, וכך אפשר להוציא רק חלק ממנה.</div>' : ''}
+      <input class="pq" type="search" placeholder="חיפוש לפי שם או חדר" value="${esc(q)}" dir="auto" enterkeyhint="search">
+      <div class="plist">${rooms.map(room => {
+        const n = groups[room].filter(t => picked.includes(t.id)).length;
+        return `<details data-room="${esc(room)}"${open.has(room) || q ? ' open' : ''}><summary>${esc(room)}${n ? ` <b>· ${n} נבחרו</b>` : ''}<small>${groups[room].length}</small></summary>${groups[room].map(t =>
+          `<button type="button" class="pit${picked.includes(t.id) ? ' on' : ''}" data-pick="${esc(t.id)}" data-find="${esc((t.name + ' ' + room).toLowerCase())}">${esc(t.name)}</button>`).join('')}</details>`;
+      }).join('')}<div class="meta small pnone" hidden>לא נמצא. מנסים מילה אחרת.</div></div>
+    </div></div>`;
+}
+function pickFilter(form) {
+  const q = form.querySelector('.pq')?.value.trim().toLowerCase() || '';
+  let any = false;
+  form.querySelectorAll('.plist details').forEach(d => {
+    let hit = 0;
+    d.querySelectorAll('[data-pick]').forEach(b => { const ok = !q || b.dataset.find.includes(q); b.hidden = !ok; if (ok) hit++; });
+    d.hidden = !hit; if (q) d.open = !!hit; any ||= !!hit;
+  });
+  const none = form.querySelector('.pnone'); if (none) none.hidden = any;
+}
+function autoForm(r) {
   const trig = r.trigger || 'time';
+  const picked = pickedOf(r);
+  const target = AUTO.targets.find(t => t.id === picked[0]);
+  const acts = picked.length ? pickActs(picked) : {};
   const act = acts[r.action] ? r.action : Object.keys(acts)[0];
   const canEnd = trig !== 'after-on' && OPP[act] && acts[OPP[act]] && !(target?.kind === 'boiler' && act === 'on');
   const pair = r.pair !== undefined ? r.pair : r.end ? '1' : '';
   const opt = (v, label, cur) => `<option value="${v}"${v === cur ? ' selected' : ''}>${label}</option>`;
-  return `<form class="card setup profile sform" data-rule="${esc(r.id || '')}" autocomplete="off">
+  return `<form class="card setup profile sform" data-rule="${esc(r.id || '')}" data-items="${esc(JSON.stringify(picked))}" autocomplete="off">
     <div class="h">${r.id ? esc(r.name) : 'תזמון חדש'}</div>
-    <label>מה<select data-s="entity">${rooms.map(room => `<optgroup label="${esc(room)}">${groups[room].map(t => opt(esc(t.id), esc(t.name), target?.id)).join('')}</optgroup>`).join('')}</select></label>
+    ${picker(r, picked, trig)}
     <label>מתי<select data-s="trigger">${opt('time', 'בשעה קבועה', trig)}${opt('sunset', 'לפי השקיעה', trig)}${opt('sunrise', 'לפי הזריחה', trig)}${opt('after-on', 'כיבוי אוטומטי אחרי זמן', trig)}</select></label>
     ${trig === 'after-on' ? `<label>כמה דקות אחרי ההדלקה<input data-s="minutes" type="number" inputmode="numeric" min="1" max="720" value="${r.minutes || 60}"></label>
       <div class="meta small">חל על כל הדלקה, גם מהמפסק בקיר.</div>` : `
@@ -1366,7 +1405,18 @@ function renderAuto() {
 function readRule(form) {
   const b = { id: form.dataset.rule || undefined, days: [...form.querySelectorAll('[data-day].on')].map(x => Number(x.dataset.day)) };
   form.querySelectorAll('[data-s]').forEach(i => { b[i.dataset.s] = i.value; });
+  b.items = JSON.parse(form.dataset.items || '[]'); b.entity = b.items[0] || '';
   return b;
+}
+// rebuild the open form with a change, keeping what was typed, the search and the open rooms
+function redrawRule(form, change) {
+  const b = readRule(form);
+  const i = AUTO.rules.findIndex(r => r.id === b.id);
+  const draft = { ...(i >= 0 ? AUTO.rules[i] : {}), ...b, minutes: Number(b.minutes) || 60, offset: Number(b.offset) || 0,
+    _q: form.querySelector('.pq')?.value || '', _open: [...form.querySelectorAll('.plist details[open]')].map(d => d.dataset.room), ...change };
+  const tmp = document.createElement('div'); tmp.innerHTML = autoForm(draft);
+  const next = tmp.firstElementChild; form.replaceWith(next); pickFilter(next);
+  return next;
 }
 $('auto').addEventListener('click', async e => {
   const s = e.target.closest('[data-rule-sw]');
@@ -1376,6 +1426,25 @@ $('auto').addEventListener('click', async e => {
   if (e.target.id === 'auto-add') { autoOpen = 'new'; return renderAuto(); }
   const d = e.target.closest('[data-day]');
   if (d) { d.classList.toggle('on'); return; }
+  const pk = e.target.closest('[data-pick], [data-unpick], [data-expand]');
+  if (pk) {
+    const form = pk.closest('form.sform'), items = JSON.parse(form.dataset.items || '[]');
+    const kind = id => AUTO.targets.find(t => t.id === id)?.kind;
+    let next = items;
+    if (pk.dataset.unpick) next = items.filter(x => x !== pk.dataset.unpick);
+    else if (pk.dataset.expand) {
+      const g = AUTO.targets.find(t => t.id === pk.dataset.expand);
+      const members = (g?.members || []).filter(id => AUTO.targets.some(t => t.id === id));
+      next = items.flatMap(x => x === g.id ? members : [x]).filter((x, i, a) => a.indexOf(x) === i);
+    } else {
+      const id = pk.dataset.pick, trig = form.querySelector('[data-s="trigger"]')?.value;
+      if (items.includes(id)) next = items.filter(x => x !== id);
+      // a moment or a scene, or an automatic turn-off, is one thing alone: choosing replaces
+      else next = trig === 'after-on' || ALONE.has(kind(id)) || items.some(x => ALONE.has(kind(x))) ? [id] : [...items, id];
+    }
+    redrawRule(form, { items: next, entity: next[0] || '' });
+    return;
+  }
   const form = e.target.closest('form.sform'), act = e.target.dataset.sact;
   if (!form || !act) return;
   if (act === 'close') { autoOpen = ''; document.activeElement?.blur(); renderAuto(); }
@@ -1383,13 +1452,15 @@ $('auto').addEventListener('click', async e => {
 });
 $('auto').addEventListener('change', e => {
   // choosing another item or another "when" changes which fields the form needs
-  if (!e.target.matches('[data-s="entity"], [data-s="trigger"], [data-s="action"], [data-s="pair"]')) return;
-  const form = e.target.closest('form.sform'), b = readRule(form);
-  const i = AUTO.rules.findIndex(r => r.id === b.id);
-  const draft = { ...(i >= 0 ? AUTO.rules[i] : {}), ...b, minutes: Number(b.minutes) || 60, offset: Number(b.offset) || 0 };
+  if (!e.target.matches('[data-s="trigger"], [data-s="action"], [data-s="pair"]')) return;
+  const form = e.target.closest('form.sform');
   document.activeElement?.blur();
-  const tmp = document.createElement('div'); tmp.innerHTML = autoForm(draft); form.replaceWith(tmp.firstElementChild);
+  // an automatic turn-off is for one thing: keep only the first
+  const items = JSON.parse(form.dataset.items || '[]');
+  redrawRule(form, e.target.dataset.s === 'trigger' && e.target.value === 'after-on' && items.length > 1 ? { items: items.slice(0, 1) } : {});
 });
+$('auto').addEventListener('input', e => { if (e.target.matches('.pq')) pickFilter(e.target.closest('form')); });
+$('auto').addEventListener('keydown', e => { if (e.target.matches('.pq') && e.key === 'Enter') { e.preventDefault(); e.target.blur(); } });
 $('auto').addEventListener('submit', async e => {
   e.preventDefault();
   const r = await spost('save', readRule(e.target));

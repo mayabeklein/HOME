@@ -233,6 +233,28 @@ input, select, textarea { font-size:16px !important; }   /* below 16px iOS zooms
 .days { display:flex; gap:6px; margin-top:6px; direction:rtl; }
 .days button { flex:1; min-height:44px; border:1px solid var(--line); border-radius:5px; background:none; color:var(--mute); font:inherit; font-size:15px; cursor:pointer; }
 .days button.on { border-color:rgba(var(--glow-rgb),.55); color:var(--candle); background:rgba(var(--glow-rgb),.12); }
+/* schedule "what": chosen items as chips, a search box and the house by rooms */
+.pick { display:flex; flex-direction:column; gap:8px; margin-top:6px; }
+.psel { display:flex; flex-wrap:wrap; gap:6px; }
+.pchip { display:inline-flex; align-items:center; gap:4px; padding-block:4px; padding-inline:12px 4px; border:1px solid rgba(var(--glow-rgb),.55); border-radius:18px; background:rgba(var(--glow-rgb),.12); color:var(--candle); font-size:15px; }
+.pchip button { min-height:36px; min-width:36px; padding:0 4px; margin:0; width:auto; border:0; background:none; color:var(--mute); font:inherit; font-size:14px; cursor:pointer; border-radius:14px; }
+.pchip .px { font-size:16px; }
+.pchip .pmore { color:var(--brass-hi); padding-inline:6px; text-decoration:underline; }
+.pq { width:100%; min-height:44px; font-size:16px; }
+.plist { max-height:340px; overflow-y:auto; border:1px solid var(--line); border-radius:6px; }
+.plist details { border-block-end:1px solid var(--hair); }
+.plist details:last-of-type { border-block-end:0; }
+.plist summary { display:flex; align-items:center; gap:6px; min-height:44px; padding-inline:12px; cursor:pointer; color:var(--linen); font-size:15px; list-style:none; }
+.plist summary::-webkit-details-marker { display:none; }
+.plist summary::before { content:'›'; color:var(--mute); transition:transform .15s; display:inline-block; }
+.plist summary:dir(rtl)::before { transform:scaleX(-1); }
+.plist details[open] > summary::before { transform:rotate(90deg); }
+.plist summary b { color:var(--candle); font-weight:500; }
+.plist summary small { margin-inline-start:auto; color:var(--mute); }
+.pit { display:block; width:100%; min-height:44px; padding-inline:28px 12px; border:0; border-block-start:1px solid var(--hair); background:none; color:var(--linen); font:inherit; font-size:15px; text-align:start; cursor:pointer; }
+.pit.on { color:var(--candle); background:rgba(var(--glow-rgb),.10); }
+.pit.on::after { content:' ✓'; }
+.pnone { padding:12px; }
 .setup input[type=time], .setup input[type=number] { font-size:16px; }
 
 /* Shabbat clock */
