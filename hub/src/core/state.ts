@@ -16,6 +16,7 @@ export class State extends EventEmitter {
       name: patch.name ?? prev?.name ?? id,
       group: patch.group ?? prev?.group ?? 'other',
       room: patch.room ?? prev?.room,
+      ...((patch.zones ?? prev?.zones) ? { zones: patch.zones ?? prev?.zones } : {}),
       online: patch.online ?? prev?.online ?? false,
       state: { ...(prev?.state ?? {}), ...(patch.state ?? {}) },
       updated: now,
