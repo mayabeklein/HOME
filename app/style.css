@@ -314,6 +314,15 @@ main { padding:0 16px; max-width:1180px; }
 .today li small { font-size:13px; color:var(--stone); white-space:nowrap; }
 .today .remind { margin-top:12px; padding-top:10px; border-top:1px solid var(--line); }
 .today .remind svg { color:var(--candle); }
+.today li em { display:block; font-style:normal; font-size:13px; color:var(--stone); margin-top:1px; }
+.today .remind { list-style:none; margin:12px 0 0; padding:10px 0 0; display:grid; gap:7px; }
+.today .plan { margin-top:12px; padding-top:10px; border-top:1px solid var(--line); font-size:14.5px; color:var(--stone); }
+.today .plan summary { display:flex; align-items:center; gap:10px; cursor:pointer; color:var(--text); list-style:none; }
+.today .plan summary::-webkit-details-marker { display:none; }
+.today .plan summary svg { width:18px; height:18px; color:var(--brass); }
+.today .plan ul { margin-top:8px; }
+.today .plan li { grid-template-columns:48px 1fr; }
+.today .plan li small { color:var(--brass); font-variant-numeric:tabular-nums; }
 #crumb { margin-bottom:16px; }
 .crumb-back { display:inline-flex; align-items:center; gap:5px; margin-bottom:9px; padding:5px 11px 5px 9px; border:1px solid var(--line); border-radius:20px; background:rgba(var(--panel-rgb),.6); color:var(--stone); font:inherit; font-size:13px; cursor:pointer; }
 .crumb-back:hover { border-color:var(--hair); color:var(--linen); }
@@ -329,13 +338,16 @@ main { padding:0 16px; max-width:1180px; }
 .astat.warn { border-color:var(--hair); } .astat.warn svg { color:var(--candle); }
 .astat.bad { border-color:rgba(var(--bad-rgb),.6); background:rgba(var(--bad-rgb),.16); } .astat.bad svg { color:var(--bordeaux); }
 @media (max-width:620px) { .astrip { grid-template-columns:1fr; } }
-.chips, .moments { display:flex; gap:8px; overflow-x:auto; padding:14px 16px 4px; margin:0 -16px; scrollbar-width:none; }
+/* wrap, never scroll sideways: a cut-off chip or moment was easy to miss */
+.chips, .moments { display:flex; flex-wrap:wrap; gap:8px; padding:14px 0 4px; }
 .chips::-webkit-scrollbar, .moments::-webkit-scrollbar { display:none; }
 .chip { flex:none; display:flex; align-items:center; gap:8px; height:44px; padding:0 14px; border-radius:22px; border:1px solid var(--line); background:rgba(var(--panel-rgb),.7); font:inherit; font-size:14.5px; color:var(--stone); white-space:nowrap; cursor:pointer; }
 .chip b { font-family:var(--latin); font-size:20px; font-weight:500; color:var(--ivory); }
 .chip.lit { border-color:var(--hair); color:var(--linen); background:linear-gradient(180deg, rgba(var(--glow-rgb),.16), rgba(var(--glow-rgb),.05)); }
 .chip.lit svg { color:var(--candle); }
-.boilers { display:grid; gap:10px; margin-top:14px; }
+.boilers { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:10px; }
+.boilers .boil { flex-direction:column; align-items:stretch; }
+.boilers .boil .bb .pbtn { flex:1; }
 .boilers:empty { display:none; }
 .boil { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding:14px; border-radius:18px; border:1px solid var(--line); background:var(--walnut); }
 .boil .bh { display:flex; align-items:center; gap:12px; min-width:0; flex:1; min-height:44px; padding:0; border:0; background:none; font:inherit; color:inherit; text-align:start; cursor:pointer; }
@@ -365,8 +377,8 @@ main { padding:0 16px; max-width:1180px; }
 main h2 { display:flex; justify-content:space-between; align-items:baseline; gap:10px; font-size:18px; margin:26px 2px 12px; }
 main h2 small { font-family:var(--sans); font-size:12.5px; color:var(--mute); font-weight:400; }
 
-.moments { gap:10px; padding-top:2px; }
-.moment { flex:none; width:112px; height:104px; border-radius:20px; border:1px solid var(--line); padding:13px; display:flex; flex-direction:column; justify-content:space-between; text-align:start; font:inherit; color:var(--ivory); cursor:pointer;
+.moments { display:grid; grid-template-columns:repeat(auto-fill, minmax(104px, 1fr)); gap:10px; padding-top:2px; }
+.moment { flex:none; width:auto; min-height:104px; gap:8px; border-radius:20px; border:1px solid var(--line); padding:13px; display:flex; flex-direction:column; justify-content:space-between; text-align:start; font:inherit; color:var(--ivory); cursor:pointer;
   background:linear-gradient(160deg, var(--walnut2), var(--walnut)); transition:transform .15s, border-color .3s, background .3s; }
 .moment svg { color:var(--brass-hi); width:26px; height:26px; }
 .moment span { font-size:15.5px; font-weight:600; line-height:1.2; }

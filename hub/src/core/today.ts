@@ -46,7 +46,7 @@ function minor(d: Date): string | null {
 }
 
 type Person = { name: string; birth: string };
-type Upcoming = { kind: 'shabbat' | 'holiday' | 'minor' | 'birthday'; title: string; at: number; days: number; detail?: string };
+type Upcoming = { kind: 'shabbat' | 'holiday' | 'minor' | 'birthday'; title: string; at: number; end?: number; now?: boolean; days: number; detail?: string };
 
 // Short Hebrew words for the World Meteorological Organization weather codes used by Open-Meteo.
 const SKY: [number, string, string][] = [
@@ -60,12 +60,22 @@ type Deps = {
   shabbat: () => Shabbat;
   people: () => Person[];
   running: () => { id: string; name: string; kind: string; room: string; since: number }[];
+  // blinds and curtains that are open now (read from the house state, nothing is moved)
+  open: () => { id: string; name: string; kind: string; room: string }[];
+  // the internet check the hub already runs every 30 seconds
+  net: () => { online: boolean; ms: number | null; since: number } | null;
   log: (level: 'info' | 'warn', msg: string) => void;
 };
+
+const SLOW_MS = 600;           // a plain connection to 1.1.1.1 normally takes a few tens of milliseconds
+const RAIN_CHANCE = 50;        // percent, in the next three hours
 
 export class Today {
   private weather: Record<string, unknown> | null = null;
   private fetched = 0;
+  private rainSoon = 0;         // highest chance of rain in the next three hours, and whether it is raining now
+  private rainNow = false;
+  private rainWarned = 0;
   private place: { lat: number; lon: number };
   private deps: Deps;
 
@@ -75,15 +85,34 @@ export class Today {
     this.place = { lat: Math.round(place.lat * 10) / 10, lon: Math.round(place.lon * 10) / 10 };
     void this.refresh();
     setInterval(() => void this.refresh(), 30 * 60000).unref();
+    // Rain on the way with blinds open: one line in the log (once per rain spell), the home screen shows it too.
+    setInterval(() => this.watchRain(), 5 * 60000).unref();
+  }
+
+  private rain(can: (it: { id: string; name: string; kind: string; room: string }) => boolean = () => true) {
+    if (!this.weather || Date.now() - this.fetched > 2 * 3600000) return null;
+    if (!this.rainNow && this.rainSoon < RAIN_CHANCE) return null;
+    const open = this.deps.open().filter(can);
+    return { now: this.rainNow, chance: this.rainSoon, open: open.map(o => ({ name: o.name, room: o.room })) };
+  }
+
+  private watchRain(): void {
+    const r = this.rain();
+    if (!r || !r.open.length) return;
+    if (Date.now() - this.rainWarned < 6 * 3600000) return;
+    this.rainWarned = Date.now();
+    this.deps.log('warn', `${r.now ? 'יורד גשם' : `צפוי גשם (${r.chance}%)`} ויש ${r.open.length} תריסים/וילונות פתוחים: ${r.open.map(o => o.name).join(', ')}`);
   }
 
   // Open-Meteo: free, no account and no key. If the internet is down the last reading stays, marked with its time.
   private async refresh(): Promise<void> {
     try {
-      const q = `latitude=${this.place.lat}&longitude=${this.place.lon}&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Asia%2FJerusalem&forecast_days=2`;
+      const q = `latitude=${this.place.lat}&longitude=${this.place.lon}&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&hourly=precipitation_probability&forecast_hours=3&timezone=Asia%2FJerusalem&forecast_days=2`;
       const r = await fetch(`https://api.open-meteo.com/v1/forecast?${q}`, { signal: AbortSignal.timeout(10000) });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      const j = await r.json() as { current: { temperature_2m: number; weather_code: number }; daily: { weather_code: number[]; temperature_2m_max: number[]; temperature_2m_min: number[]; precipitation_probability_max: number[] } };
+      const j = await r.json() as { current: { temperature_2m: number; weather_code: number }; hourly?: { precipitation_probability?: number[] }; daily: { weather_code: number[]; temperature_2m_max: number[]; temperature_2m_min: number[]; precipitation_probability_max: number[] } };
+      this.rainSoon = Math.max(0, ...(j.hourly?.precipitation_probability ?? []).map(Number).filter(Number.isFinite));
+      this.rainNow = j.current.weather_code >= 51 && j.current.weather_code !== 77;
       const day = (i: number) => ({ max: Math.round(j.daily.temperature_2m_max[i]), min: Math.round(j.daily.temperature_2m_min[i]), rain: j.daily.precipitation_probability_max[i] ?? 0, text: sky(j.daily.weather_code[i])[1], icon: sky(j.daily.weather_code[i])[2] });
       this.weather = { temp: Math.round(j.current.temperature_2m), text: sky(j.current.weather_code)[1], icon: sky(j.current.weather_code)[2], today: day(0), tomorrow: day(1) };
       this.fetched = Date.now();
@@ -97,11 +126,14 @@ export class Today {
     const days = (t: Date) => Math.round((noon(t).getTime() - today.getTime()) / DAY);
     const sh = this.deps.shabbat();
     // Shabbat and the festivals, with the hour they come in (the family's own custom)
+    let shabbats = 0;
     for (const w of sh.windows(now, 40)) {
       if (w.end.getTime() <= now.getTime()) continue;
       const kind = w.title === 'שבת' ? 'shabbat' : 'holiday';
+      if (kind === 'shabbat' && shabbats++) continue;     // only the coming Shabbat, not the ones after it
       const par = w.title === 'שבת' ? weekly(w) : null;
-      out.push({ kind, title: w.title, at: w.start.getTime(), days: days(w.start), detail: par ? `פרשת ${par}` : undefined });
+      // at = candle lighting (sunset less the family's minutes), end = when it goes out
+      out.push({ kind, title: w.title, at: w.start.getTime(), end: w.end.getTime(), now: w.start.getTime() <= now.getTime(), days: days(w.start), detail: par ? `פרשת ${par}` : undefined });
     }
     // the smaller days, counted once per stretch (Hanukkah shows once, as the day it is now or the day it starts)
     let last = '';
@@ -129,7 +161,22 @@ export class Today {
       .filter(r => LIMIT[r.kind] && can(r) && now.getTime() - r.since >= LIMIT[r.kind] * 3600000)
       .map(r => ({ name: r.name, kind: r.kind, hours: Math.floor((now.getTime() - r.since) / 3600000) }));
 
+    // The internet: a line only when it is down or slow
+    const n = this.deps.net();
+    const net = !n ? null : !n.online ? { down: true, since: n.since } : (n.ms ?? 0) > SLOW_MS ? { slow: true, ms: n.ms } : null;
+
+    // Friday from noon (or a festival eve): what the Shabbat clock will turn on and off, hour by hour
+    let plan: { t: number; text: string }[] | null = null;
+    const first = sh.windows(now, 1)[0];
+    if (sh.s.enabled && first && first.start.getTime() > now.getTime() && days(first.start) === 0 && now.getHours() >= 12) {
+      const l = sh.list(now) as { plan: { t: number; text: string }[] };
+      plan = l.plan.filter(p => p.t >= now.getTime()).map(p => ({ t: p.t, text: p.text }));
+    }
+
     return {
+      net,
+      rain: this.rain(can),
+      plan,
       weekday: WEEKDAY[now.getDay()],
       date: `${now.getDate()}.${now.getMonth() + 1}.${now.getFullYear()}`,
       hebrew: hebrewDate(now),

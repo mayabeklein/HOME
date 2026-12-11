@@ -342,6 +342,12 @@ const today = new Today(place, {
   people: () => family.people,
   running: () => state.list().filter(e => e.id.startsWith('vitrea.') && e.online !== false && (e.state as { on?: boolean })?.on)
     .map(e => ({ id: e.id, name: e.name, kind: e.kind, room: e.room ?? 'ללא חדר', since: e.changed })),
+  open: () => state.list().filter(e => ['blind', 'curtain'].includes(e.kind) && e.online !== false && ((e.state as { position?: number })?.position ?? 0) > 0)
+    .map(e => ({ id: e.id, name: e.name, kind: e.kind, room: e.room ?? 'ללא חדר' })),
+  net: () => {
+    const e = state.list().find(x => x.id === 'internet');
+    return e ? { online: e.online !== false, ms: (e.state as { latencyMs?: number | null })?.latencyMs ?? null, since: e.changed } : null;
+  },
   log: (level, msg) => ctx.log(level, 'hub', msg),
 });
 // The timetable may also carry out a whole moment ("כיבוי מזגנים" = every AC in the house): its steps are worked out

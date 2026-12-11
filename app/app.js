@@ -42,6 +42,7 @@ const PI = {
   sofa: '<path d="M5 11V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v3M3 12a2 2 0 0 1 4 0v3h10v-3a2 2 0 0 1 4 0v5H3zM6 17v2M18 17v2"/>',
   bed: '<path d="M3 18v-7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v7M3 15h18M7 9V7h4v2M3 18v2M21 18v2"/>',
   cloud: '<path d="M7 18h10a4 4 0 0 0 .5-8 5.5 5.5 0 0 0-10.7 1.2A3.5 3.5 0 0 0 7 18z"/>',
+  wifi: '<path d="M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19" r="1"/>',
   star: '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8L3.5 9.7l5.9-.8z"/>',
   up: '<path d="M6 15l6-6 6 6"/>', down: '<path d="M6 9l6 6 6-6"/>', stop: '<rect x="7" y="7" width="10" height="10" rx="1.5"/>',
   net: '<path d="M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0M12 19.5h.01"/>',
@@ -173,20 +174,27 @@ let TODAY = null;
 async function loadToday() { try { TODAY = await (await fetch('/api/today' + q())).json(); render(); } catch { /* offline: keep last */ } }
 setInterval(() => { if (ME.paired) loadToday(); }, 10 * 60000);
 const GDATE = new Intl.DateTimeFormat('he-IL', { day: 'numeric', month: 'long', year: 'numeric' });
-// when it comes: today / tomorrow / in N days; a Shabbat or holiday also gives the hour it comes in
-function when(u) {
-  const d = u.days === 0 ? (u.kind === 'shabbat' || u.kind === 'holiday' ? 'הערב' : 'היום') : u.days === 1 ? 'מחר' : 'בעוד ' + u.days + ' ימים';
-  return (u.kind === 'shabbat' || u.kind === 'holiday') && u.days <= 1 ? d + ' ' + hm(u.at) : d;
-}
 function todayBlock() {
   const t = TODAY; if (!t) return '';
   const w = t.weather;
   const top = ['יום ' + t.weekday, GDATE.format(new Date()), t.hebrew].map(x => '<span>' + esc(x) + '</span>').join('<i>·</i>');
   const sky = w ? `<div class="sky">${ic(w.icon === 'sun' ? 'sun' : 'cloud')}<b>${w.temp}°</b><span>${esc(w.text)} · ${w.today.min}°–${w.today.max}°${w.today.rain >= 30 ? ' · סיכוי לגשם ' + w.today.rain + '%' : ''}</span><small>מחר: ${esc(w.tomorrow.text)} ${w.tomorrow.min}°–${w.tomorrow.max}°${w.tomorrow.rain >= 30 ? ' · גשם ' + w.tomorrow.rain + '%' : ''}</small></div>` : '';
   const ICON = { shabbat: 'moon', holiday: 'star', minor: 'star', birthday: 'star' };
-  const up = (t.upcoming || []).slice(0, 4).map(u => `<li class="${u.kind}">${ic(ICON[u.kind] || 'star')}<span><b>${esc(u.kind === 'birthday' ? `יום הולדת ${u.detail} ל${u.title}` : u.title)}</b>${u.detail && u.kind !== 'birthday' ? ' · ' + esc(u.detail) : ''}</span><small>${esc(when(u))}</small></li>`).join('');
-  const rem = (t.remind || []).map(r => `<li>${ic(r.kind === 'boiler' ? 'boiler' : 'power')}<span><b>${esc(r.name)}</b> פועל כבר ${r.hours} שעות</span></li>`).join('');
-  return `<div class="today"><div class="dates">${top}</div>${sky}${up ? '<h3>מה קרוב</h3><ul class="soon">' + up + '</ul>' : ''}${rem ? '<ul class="remind">' + rem + '</ul>' : ''}</div>`;
+  // Shabbat / a festival: candle lighting and when it goes out (or, while it is on, only when it goes out)
+  const holyTimes = u => u.now ? `יוצא ${hm(u.end)}` : u.days <= 6 ? `הדלקת נרות ${hm(u.at)} · יציאה ${hm(u.end)}` : '';
+  const up = (t.upcoming || []).slice(0, 4).map(u => {
+    const holy = u.kind === 'shabbat' || u.kind === 'holiday';
+    const sub = [u.detail && u.kind !== 'birthday' ? u.detail : '', holy ? holyTimes(u) : ''].filter(Boolean).join(' · ');
+    return `<li class="${u.kind}">${ic(ICON[u.kind] || 'star')}<span><b>${esc(u.kind === 'birthday' ? `יום הולדת ${u.detail} ל${u.title}` : u.title)}</b>${sub ? '<em>' + esc(sub) + '</em>' : ''}</span><small>${esc(u.now ? 'עכשיו' : u.days === 0 ? (holy ? 'הערב' : 'היום') : u.days === 1 ? 'מחר' : 'בעוד ' + u.days + ' ימים')}</small></li>`;
+  }).join('');
+  const alerts = [];
+  if (t.net?.down) alerts.push(`<li>${ic('wifi')}<span><b>אין אינטרנט בבית</b> מאז ${hm(t.net.since)} · הבית עצמו ממשיך לעבוד</span></li>`);
+  else if (t.net?.slow) alerts.push(`<li>${ic('wifi')}<span><b>האינטרנט איטי</b> כרגע</span></li>`);
+  if (t.rain?.open?.length) alerts.push(`<li>${ic('blind')}<span><b>${t.rain.now ? 'יורד גשם' : 'צפוי גשם בשעות הקרובות'}</b> · ${t.rain.open.length === 1 ? esc(t.rain.open[0].name) + ' פתוח' : t.rain.open.length + ' תריסים פתוחים: ' + esc(t.rain.open.map(o => o.name).join(', '))}</span></li>`);
+  for (const r of t.remind || []) alerts.push(`<li>${ic(r.kind === 'boiler' ? 'boiler' : 'power')}<span><b>${esc(r.name)}</b> פועל כבר ${r.hours} שעות</span></li>`);
+  // Friday from noon: what the Shabbat clock will do, by the hour
+  const plan = t.plan?.length ? `<details class="plan"><summary>${ic('moon')}מה יקרה בשבת · ${t.plan.length} פעולות</summary><ul>${t.plan.map(p => `<li><small>${hm(p.t)}</small><span>${esc(p.text)}</span></li>`).join('')}</ul></details>` : '';
+  return `<div class="today"><div class="dates">${top}</div>${sky}${alerts.length ? '<ul class="remind">' + alerts.join('') + '</ul>' : ''}${up ? '<h3>מה קרוב</h3><ul class="soon">' + up + '</ul>' : ''}${plan}</div>`;
 }
 async function loadSpaces() { try { LAY = await (await fetch('/api/spaces' + q())).json(); render(); } catch { /* offline: keep last */ } }
 const live = it => S.entities.get(it.id);
@@ -225,7 +233,9 @@ function renderHome() {
   $('chips').innerHTML = Object.entries(GROUPS).filter(([k]) => k !== 'heat' && k !== 'boil' || hasKind(it => k === 'boil' ? it.kind === 'boiler' : it.kind === 'switch' || it.kind === 'fan'))
     .filter(() => LAY.spaces.length).map(([k, g]) => chip(k, g.icon, c[k], g.label)).join('') + (ME.media ? chip('media', 'media', media, 'מדיה') : '');
   const ok = vitreaOk();
-  $('boilers').innerHTML = boilers().map(boilerCard).join('');
+  const bl = boilers();
+  $('boilers-h').hidden = !bl.length;
+  $('boilers').innerHTML = bl.map(boilerCard).join('');
   $('moments-h').hidden = $('moments').hidden = !LAY.moments.length;
   $('moments').innerHTML = LAY.moments.map((m, i) => `<button type="button" class="moment ${ok ? '' : 'na'} ${S.pending.has('moment' + i) ? 'ran' : ''}" data-moment="${i}">${ic(m.icon)}<span>${esc(m.name)}</span></button>`).join('');
   const fav = favNames(), mine = LAY.spaces.filter(s => fav.includes(s.name));
