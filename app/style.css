@@ -148,8 +148,8 @@ a { color:var(--brass-hi); }
 [hidden] { display:none !important; }
 
 /* ---------- family ---------- */
-.people { display:flex; gap:6px; overflow-x:auto; padding:6px 2px 14px; scrollbar-width:none; }
-.person { flex:none; width:82px; background:none; border:0; color:var(--linen); font-family:var(--sans); font-size:14px; cursor:pointer; text-align:center; padding:4px 0; }
+.people { display:grid; grid-template-columns:repeat(auto-fill, minmax(76px,1fr)); gap:6px 4px; padding:6px 2px 14px; }
+.person { width:auto; background:none; border:0; color:var(--linen); font-family:var(--sans); font-size:14px; cursor:pointer; text-align:center; padding:4px 0; }
 .person i { display:grid; place-items:center; width:62px; height:62px; border-radius:50%; margin:0 auto 7px; font-style:normal;
   font-family:var(--serif); font-size:26px; color:var(--ivory); border:1px solid var(--line); box-shadow:inset 0 0 0 4px var(--espresso); transition:.18s; }
 .person.on i { border-color:var(--brass-hi); box-shadow:inset 0 0 0 4px var(--espresso), 0 0 0 2px rgba(var(--gold-rgb),.35), 0 0 18px rgba(var(--glow-rgb),.25); }

@@ -230,7 +230,7 @@ function renderHome() {
     : [c.lights ? `${c.lights} אורות דולקים` : 'כל האורות כבויים', c.boil ? 'דוד פועל' : '', c.heat ? `${c.heat} חימום פועל` : ''].filter(Boolean).join(' · ');
   $('hello').innerHTML = `<h1>${greeting()}${p ? ', ' + esc(p.name) : ''}</h1><p>${esc(line)}</p>${todayBlock()}`;
   const chip = (k, icon, n, t) => `<button type="button" class="chip ${n ? 'lit' : ''}" data-chip="${k}">${ic(icon)}<b>${n}</b>${t}</button>`;
-  $('chips').innerHTML = Object.entries(GROUPS).filter(([k]) => k !== 'heat' && k !== 'boil' || hasKind(it => k === 'boil' ? it.kind === 'boiler' : it.kind === 'switch' || it.kind === 'fan'))
+  $('chips').innerHTML = Object.entries(GROUPS).filter(([k]) => k === 'heat' ? c.heat > 0 : k !== 'boil' || hasKind(it => it.kind === 'boiler'))
     .filter(() => LAY.spaces.length).map(([k, g]) => chip(k, g.icon, c[k], g.label)).join('') + (ME.media ? chip('media', 'media', media, 'מדיה') : '');
   const ok = vitreaOk();
   const bl = boilers();
