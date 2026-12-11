@@ -215,6 +215,9 @@ input, select, textarea { font-size:16px !important; }   /* below 16px iOS zooms
 /* media control */
 .mcard .h .sw { margin-inline-start:auto; }
 .mcard.busy { opacity:.75; }
+.msub { display:block; font-size:12.5px; color:var(--mute); margin-top:2px; }
+.msec { font-size:13px; font-weight:600; color:var(--stone); margin:18px 2px 8px; grid-column:1/-1; }
+.msec:first-child { margin-top:0; }
 .mrow { display:flex; align-items:center; gap:8px; margin-top:12px; flex-wrap:wrap; }
 .mrow.zone { padding-top:12px; border-top:1px solid var(--line); }
 .mrow.zone .sw { margin-inline-start:auto; }

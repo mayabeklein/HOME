@@ -472,6 +472,7 @@ $('media').addEventListener('click', e => {
   const b = e.target.closest('button[data-m]'), card = e.target.closest('[data-media]');
   if (!b || !card) return;
   const id = card.dataset.media, st = S.entities.get(id)?.state || {}, act = b.dataset.m;
+  if (card.dataset.zone === 'zone2' && ['power', 'volup', 'voldown'].includes(act)) return act === 'power' ? command(id, 'z2power', st.zone2?.power === 'on' ? 0 : 1) : command(id, 'z2' + act);
   if (act === 'power') command(id, 'power', st.power === 'on' ? 0 : 1);
   else if (act === 'z2power') command(id, 'z2power', st.zone2?.power === 'on' ? 0 : 1);
   else if (act === 'mute') command(id, 'mute', st.mute ? 0 : 1);
@@ -482,9 +483,35 @@ $('media').addEventListener('change', e => {
   if (s && card) { s.blur(); command(card.dataset.media, 'input', Number(s.value)); }
 });
 
+// One card per room: a receiver's audio zone is shown in the room it plays in (config/home.json "zones").
+// Devices with no room yet (TV, Chromecast, a receiver whose room is unknown) stay below as device cards.
+function zoneCard(room, e, k) {
+  const st = e.state || {}, z2 = k === 'zone2', zs = z2 ? (st.zone2 || {}) : st;
+  const sub = `<small class="msub">${esc(e.name)}${z2 ? ' · אזור 2' : ''}</small>`;
+  if (!e.online) return `<div class="card mcard off" data-ent="${esc(e.id)}"><div class="h"><span class="dot bad"></span>${esc(room)}</div>${sub}<div class="meta">לא מגיב · ${esc(st.error || '')}</div></div>`;
+  const on = zs.power === 'on', busy = S.pending.has(e.id) ? ' busy' : '';
+  const b = (act, label, extra = '') => `<button type="button" class="mb" data-m="${act}" ${extra}>${label}</button>`;
+  const level = v => v === undefined || v === null ? '–' : `<bdi dir="ltr">${typeof v === 'number' && v <= 0 ? v + 80 : esc(v)}</bdi>`;
+  const rows = [];
+  if (on) rows.push(`<div class="mrow"><span class="ml">עוצמה</span>${b('voldown', '−', 'aria-label="להנמיך"')}<span class="mv">${level(zs.volume)}</span>${b('volup', '+', 'aria-label="להגביר"')}${!z2 ? b('mute', st.mute ? 'מושתק' : 'השתקה', st.mute ? 'data-on' : '') : ''}</div>`);
+  if (on && !z2 && (st.inputs || []).length) rows.push(`<div class="mrow"><span class="ml">מקור</span><select data-m="input" aria-label="מקור">${st.inputs.includes(st.input) ? '' : `<option selected disabled>${esc(st.input || '–')}</option>`}${st.inputs.map((n, i) => `<option value="${i}"${n === st.input ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></div>`);
+  else if (on && zs.input) rows.push(`<div class="meta small">מקור: ${esc(zs.input)}</div>`);
+  if (!on) rows.push('<div class="meta small">כבוי</div>');
+  return `<div class="card mcard${busy}" data-media="${esc(e.id)}" data-zone="${k}" data-ent="${esc(e.id)}"><div class="h"><span class="dot ${on ? '' : 'idle'}"></span>${esc(room)}${sw(on, `data-m="power" aria-label="הדלקה וכיבוי ב${esc(room)}"`)}</div>${sub}${rows.join('')}</div>`;
+}
+
 function renderMedia() {
   if (document.activeElement?.matches?.('#media select')) return;      // do not rebuild the card under an open list
-  $('media').innerHTML = [...S.entities.values()].filter(e => e.group === 'media').sort((a, b) => a.name.localeCompare(b.name, 'he')).map(mediaCard).join('');
+  const all = [...S.entities.values()].filter(e => e.group === 'media'), rooms = new Map(), rest = [];
+  for (const e of all) {
+    const z = Object.entries(e.zones || {}).filter(([, r]) => r);
+    if (!z.length) { rest.push(e); continue; }
+    for (const [k, r] of z) { if (!rooms.has(r)) rooms.set(r, []); rooms.get(r).push({ e, k }); }
+  }
+  const at = r => { const i = LAY.spaces.findIndex(s => s.name === r); return i < 0 ? 999 : i; };
+  const cards = [...rooms].sort(([a], [b]) => at(a) - at(b) || a.localeCompare(b, 'he')).flatMap(([r, zs]) => zs.map(({ e, k }) => zoneCard(r, e, k)));
+  $('media').innerHTML = (cards.length ? `<h3 class="msec">לפי חדרים</h3>${cards.join('')}` : '') +
+    (rest.length ? `<h3 class="msec">עוד מכשירים</h3>${rest.sort((a, b) => a.name.localeCompare(b.name, 'he')).map(mediaCard).join('')}` : '');
 }
 
 function renderNet() {
