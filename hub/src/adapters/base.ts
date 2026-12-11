@@ -31,14 +31,14 @@ export class PollAdapter implements Adapter {
     const d = this.d;
     try {
       const s = await this.poll();
-      this.ctx?.update(d.id, { device: d.id, kind: 'device', name: d.name, group: d.group, room: d.room, online: true, state: { ...s, error: null } });
+      this.ctx?.update(d.id, { device: d.id, kind: 'device', name: d.name, group: d.group, room: d.room, zones: d.zones, online: true, state: { ...s, error: null } });
     } catch { /* the regular round will report it */ }
   }
 
   start(ctx: HubContext): void {
     this.ctx = ctx;
     const d = this.d;
-    const base = { device: d.id, kind: 'device', name: d.name, group: d.group, room: d.room };
+    const base = { device: d.id, kind: 'device', name: d.name, group: d.group, room: d.room, zones: d.zones };
     this.stopFn = every(this.intervalMs, async () => {
       // A device is declared offline only after 3 failed attempts in a row (5s apart):
       // single timeouts happen on Wi-Fi and during the LAN scan, and must not raise false alarms.

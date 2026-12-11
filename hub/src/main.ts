@@ -345,21 +345,38 @@ const runOne = async (entity: string, action: string, value: number | undefined,
   if (held.has(entity)) { ctx.log('info', 'schedule', `${who} · ${labels.name(entity, entity)} דולג: שעון השבת קובע עבורו`); return { ok: true }; }
   return runCommand(entity, action, value, who, true);      // the timetable is not the app: the Shabbat lock on the app does not stop it
 };
+// A group that partly failed is tried again every half minute, but only for the members still missing: the ones that
+// already went through are not sent again, and a member the controller has no radio link with is given up for the
+// day (sending it again only floods the controller). On 2026-12-11 the whole house was re-sent ~20 times in 10 minutes.
+const groupDone = new Map<string, Set<string>>();
+const NO_LINK = /אין קשר/;
 const runScheduled = async (entity: string, action: string, value: number | undefined, who: string) => {
   const held = shabbatHolds();
+  const many = async (steps: { id: string; action: string }[]) => {
+    const day = new Date().toLocaleDateString('sv');
+    for (const k of groupDone.keys()) if (!k.startsWith(day)) groupDone.delete(k);
+    const key = `${day}|${entity}|${action}|${who}`;
+    const done = groupDone.get(key) ?? new Set<string>(); groupDone.set(key, done);
+    let failed = 0, lost = 0;
+    for (const st of steps) {
+      if (done.has(st.id)) continue;
+      const r = await runOne(st.id, st.action, undefined, who, held) as { ok: boolean; error?: string };
+      if (r.ok) done.add(st.id);
+      else if (NO_LINK.test(r.error ?? '')) { done.add(st.id); lost++; }
+      else failed++;
+    }
+    if (lost) ctx.log('warn', 'schedule', `${who} · ${lost} פריטים בלי קשר לבקר - לא ננסה שוב היום`);
+    return failed ? { ok: false, error: `${failed} מתוך ${steps.length} לא בוצעו` } : { ok: true };
+  };
   if (entity.startsWith(GROUP)) {
     const g = groupNamed(entity.slice(GROUP.length));
     if (!g) return { ok: false, error: 'הקבוצה לא נמצאה' };
-    let failed = 0;
-    for (const id of g.ids) if (!(await runOne(id, action, undefined, who, held)).ok) failed++;
-    return failed ? { ok: false, error: `${failed} מתוך ${g.ids.length} לא בוצעו` } : { ok: true };
+    return many(g.ids.map(id => ({ id, action })));
   }
   if (!entity.startsWith(MOMENT)) return runOne(entity, action, value, who, held);
   const m = momentNamed(entity.slice(MOMENT.length));
   if (!m) return { ok: false, error: 'הרגע לא נמצא' };
-  let failed = 0;
-  for (const st of m.steps) if (!(await runOne(st.id, st.action, undefined, who, held)).ok) failed++;
-  return failed ? { ok: false, error: `${failed} מתוך ${m.steps.length} לא בוצעו` } : { ok: true };
+  return many(m.steps);
 };
 const schedules = new Schedules(dataDir, place, {
   targets: () => { const sp = spacesFor(() => true); return [...targets(),

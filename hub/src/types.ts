@@ -12,6 +12,7 @@ export type DeviceConfig = {
   group: 'net' | 'smart' | 'media' | 'other';
   critical?: boolean;
   room?: string;
+  zones?: Record<string, string | null>;   // receivers only: audio zone (main, zone2) -> the room it plays in
 };
 
 export type Entity = {
@@ -21,6 +22,7 @@ export type Entity = {
   name: string;
   group: string;
   room?: string;
+  zones?: Record<string, string | null>;
   online: boolean;
   state: Record<string, unknown>;
   updated: number;
