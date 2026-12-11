@@ -67,7 +67,7 @@ type MStep = { group?: string; item?: string; kinds?: string[]; name?: string; f
 type Mo = { name: string; icon?: string; scenes?: string[]; do?: MStep[] };
 const spacesFor = (can: (it: CatItem) => boolean, withEmpty = false) => {
   const f = join(configDir, 'spaces.json');
-  const cfg: { spaces?: { name: string; floor?: string; fav?: boolean; rooms?: string[]; items?: string[] }[]; moments?: Mo[]; groups?: { name: string; match: { kinds: string[]; name?: string; floor?: string }[] }[] } = existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : {};
+  const cfg: { spaces?: { name: string; floor?: string; fav?: boolean; rooms?: string[]; items?: string[] }[]; moments?: Mo[]; groups?: { name: string; match: { kinds: string[]; name?: string; floor?: string }[] }[]; setAside?: string[] } = existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : {};
   if (existsSync(houseFile)) cfg.spaces = JSON.parse(readFileSync(houseFile, 'utf8')).spaces;
   if (existsSync(momentsFile)) cfg.moments = JSON.parse(readFileSync(momentsFile, 'utf8')).moments;
   const all = catalog() as CatItem[];
@@ -84,7 +84,9 @@ const spacesFor = (can: (it: CatItem) => boolean, withEmpty = false) => {
   const floorOf = (it: CatItem) => (cfg.spaces ?? [])[byItem.get(it.name.trim()) ?? byRoom.get(it.room) ?? -1]?.floor;
   // A moment is carried out by KLEIN itself: "do" picks items by kind (and optionally by a word in the name) and gives the action.
   // The controller's own scenarios ("scenes") stay supported for a channel that can run them.
-  const pick = (d: { kinds?: string[]; name?: string; floor?: string }) => all.filter(it => (d.kinds ?? []).includes(it.kind) && (!d.name || it.name.includes(d.name)) && (!d.floor || floorOf(it) === d.floor));
+  // "setAside": items left out of every group and moment for now (e.g. a switch that has lost its link), still controllable one by one.
+  const aside = new Set(cfg.setAside ?? []);
+  const pick = (d: { kinds?: string[]; name?: string; floor?: string }) => all.filter(it => !aside.has(it.id) && (d.kinds ?? []).includes(it.kind) && (!d.name || it.name.includes(d.name)) && (!d.floor || floorOf(it) === d.floor));
   const groupItems = (n: string) => { const seen = new Set<string>(); return ((cfg.groups ?? []).find(g => g.name === n)?.match ?? []).flatMap(pick).filter(it => !seen.has(it.id) && seen.add(it.id)); };
   const stepItems = (d: MStep) => d.group ? groupItems(d.group) : d.item ? all.filter(it => it.name.trim() === d.item!.trim()) : pick(d);
   const moments = (cfg.moments ?? []).map(m => ({ name: m.name, icon: m.icon ?? '',

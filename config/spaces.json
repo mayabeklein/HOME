@@ -25,6 +25,8 @@
     { "name": "לילה טוב", "icon": "bed", "do": [{ "kinds": ["light"], "action": "off" }, { "kinds": ["blind"], "name": "תריס", "action": "close" }] },
     { "name": "יוצאים", "icon": "door", "do": [{ "kinds": ["light"], "action": "off" }, { "kinds": ["button"], "name": "מזגן", "action": "off" }] }
   ],
+  "_setAside": "Items left out of every group, moment and group schedule until they are fixed. 2026-12-11: the outdoor kitchenette (node 36) has no link to the controller.",
+  "setAside": ["vitrea.36.0", "vitrea.36.1", "vitrea.36.2", "vitrea.36.3"],
   "groups": [
     { "name": "כל האורות", "match": [{ "kinds": ["light"] }] },
     { "name": "אורות · קומת קרקע", "match": [{ "kinds": ["light"], "floor": "קומת קרקע" }] },
