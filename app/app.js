@@ -193,7 +193,7 @@ function todayBlock() {
   if (t.rain?.open?.length) alerts.push(`<li>${ic('blind')}<span><b>${t.rain.now ? 'יורד גשם' : 'צפוי גשם בשעות הקרובות'}</b> · ${t.rain.open.length === 1 ? esc(t.rain.open[0].name) + ' פתוח' : t.rain.open.length + ' תריסים פתוחים: ' + esc(t.rain.open.map(o => o.name).join(', '))}</span></li>`);
   for (const r of t.remind || []) alerts.push(`<li>${ic(r.kind === 'boiler' ? 'boiler' : 'power')}<span><b>${esc(r.name)}</b> פועל כבר ${r.hours} שעות</span></li>`);
   // Friday from noon: what the Shabbat clock will do, by the hour
-  const plan = t.plan?.length ? `<details class="plan"><summary>${ic('moon')}מה יקרה בשבת · ${t.plan.length} פעולות</summary><ul>${t.plan.map(p => `<li><small>${hm(p.t)}</small><span>${esc(p.text)}</span></li>`).join('')}</ul></details>` : '';
+  const plan = t.plan?.length ? `<details class="plan" ${S.planOpen ? 'open' : ''} ontoggle="S.planOpen=this.open"><summary>${ic('moon')}מה יקרה בשבת · ${t.plan.length} פעולות</summary><ul>${t.plan.map(p => `<li><small>${hm(p.t)}</small><span>${esc(p.text)}</span></li>`).join('')}</ul></details>` : '';
   return `<div class="today"><div class="dates">${top}</div>${sky}${alerts.length ? '<ul class="remind">' + alerts.join('') + '</ul>' : ''}${up ? '<h3>מה קרוב</h3><ul class="soon">' + up + '</ul>' : ''}${plan}</div>`;
 }
 async function loadSpaces() { try { LAY = await (await fetch('/api/spaces' + q())).json(); render(); } catch { /* offline: keep last */ } }
