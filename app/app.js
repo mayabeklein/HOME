@@ -932,7 +932,7 @@ function applyRole() {
   $('tabs').hidden = !ME.paired;
   const sb = ME.shabbat;
   $('shabbar').hidden = !(sb && sb.active);
-  if (sb && sb.active) $('shabbar').innerHTML = `${sb.title === 'שבת' ? 'שבת שלום' : 'חג שמח · ' + esc(sb.title)} · ${sb.locked ? 'השליטה מהאפליקציה סגורה' : 'הבית במצב שבת'} עד <bdi dir="ltr">${new Date(sb.end).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })}</bdi>`;
+  if (sb && sb.active) $('shabbar').innerHTML = `${CANDLES}<span>${sb.title === 'שבת' ? 'שבת שלום' : 'חג שמח · ' + esc(sb.title)}${sb.parasha ? ' · פרשת ' + esc(sb.parasha) : ''} · ${sb.locked ? 'השליטה מהאפליקציה סגורה' : 'הבית במצב שבת'} עד <bdi dir="ltr">${new Date(sb.end).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })}</bdi></span>`;
   // the nav rail carries only everyday tabs + the admin gate; the management screens
   // (setup/net/log/auto) live inside the admin console and are reached from it.
   const hide = { media: !ME.media, admin: !ME.admin };
@@ -1253,6 +1253,8 @@ const hpost = async (path, body) => {
   try { const r = await (await fetch('/api/shabbat/' + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json(); if (!r.ok) toast(r.error || 'לא נשמר'); return r; }
   catch { toast('אין חיבור לשרת הבית'); return { ok: false }; }
 };
+// Two Shabbat candles in the brand brass, with softly flickering flames (still when the user asks for less motion).
+const CANDLES = `<svg class="candles" viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><g class="fl" stroke="none"><path d="M11 2.8c1.7 2.1 2.4 3.6 2.4 4.9a2.4 2.4 0 0 1-4.8 0c0-1.3.7-2.8 2.4-4.9z"/><path d="M21 2.8c1.7 2.1 2.4 3.6 2.4 4.9a2.4 2.4 0 0 1-4.8 0c0-1.3.7-2.8 2.4-4.9z"/></g><path d="M11 10.1v1.4M21 10.1v1.4"/><rect x="9" y="11.5" width="4" height="10" rx=".7"/><rect x="19" y="11.5" width="4" height="10" rx=".7"/><path d="M7.3 21.5h7.4l-1.4 2H8.7zM11 23.5v3.4M8.4 28.5h5.2M17.3 21.5h7.4l-1.4 2h-4.6zM21 23.5v3.4M18.4 28.5h5.2"/></svg>`;
 function stepWhen(st) {
   if (st.anchor === 'time') return `בשעה <bdi dir="ltr">${esc(st.time)}</bdi> בתוך השבת`;
   const what = st.anchor === 'start' ? 'הכניסה' : 'היציאה';
@@ -1294,7 +1296,8 @@ function renderShab() {
       <button type="submit">שמירת הזמנים</button>
     </form>` : '';
   $('shab').innerHTML = `<div class="card setup shab${s.enabled ? ' lit' : ''}">
-    <div class="h">שעון שבת${sw(s.enabled, 'data-hon aria-label="שעון שבת פעיל"')}</div>
+    <div class="h">${CANDLES}שעון שבת${sw(s.enabled, 'data-hon aria-label="שעון שבת פעיל"')}</div>
+    ${w?.parasha ? `<div class="parasha">פרשת ${esc(w.parasha)}</div>` : ''}
     ${w ? `<div class="meta">${esc(w.title)}: כניסה ${dayHm(w.start)} · יציאה ${dayHm(w.end)}</div>` : ''}
     ${st ? `<div class="meta"><b>${st.locked ? 'עכשיו: האפליקציה סגורה' : 'עכשיו: מצב שבת, האפליקציה פתוחה'}</b></div><div class="rowbtns flat"><button type="button" class="ghost" data-hact="override" data-on="${st.locked ? 1 : 0}">${st.locked ? 'פתיחת האפליקציה (לחירום)' : 'החזרת הנעילה'}</button></div>` : ''}
     ${w && !st && w.start - Date.now() < 2 * 86400000 && (!s.enabled || !s.steps.length) ? `<div class="meta bad-text"><b>${!s.enabled ? `שעון השבת כבוי: ב${esc(w.title)} הקרובה הוא לא יעשה כלום.` : 'שעון השבת פעיל, אבל אין בתוכנית אף פעולה.'}</b></div>` : ''}

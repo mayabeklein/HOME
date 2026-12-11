@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync, existsSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { sun, ACTIONS, toCommand, type Target } from './schedules.ts';
+import { parasha } from './parasha.ts';
 
 // The house's Shabbat clock (data/shabbat.json).
 // It knows by itself when Shabbat and the festivals come in and go out (Hebrew calendar and the sun, both
@@ -14,6 +15,12 @@ import { sun, ACTIONS, toCommand, type Target } from './schedules.ts';
 export type Step = { id: string; entity: string; action: string; anchor: 'start' | 'end' | 'time'; offset: number; time: string };
 export type Settings = { enabled: boolean; candleMin: number; exitMode: 'degrees' | 'minutes'; exitDegrees: number; exitMin: number; lock: boolean; steps: Step[]; fired: string[]; override: number };
 export type Window = { start: Date; end: Date; title: string };
+
+// The weekly portion of the Shabbat inside a window (null on a festival Shabbat or a window with no Shabbat).
+function weekly(w: Window): string | null {
+  for (let d = new Date(w.start); d <= w.end; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) if (d.getDay() === 6) return parasha(d);
+  return null;
+}
 
 const heb = new Intl.DateTimeFormat('en-u-ca-hebrew', { day: 'numeric', month: 'long' });
 // Festival days on which work stops, as kept in Israel.
@@ -137,9 +144,9 @@ export class Shabbat {
   }
   stop(): void { if (this.timer) clearInterval(this.timer); }
 
-  status(now = new Date()): { locked: boolean; active: boolean; title: string; end: number } | null {
+  status(now = new Date()): { locked: boolean; active: boolean; title: string; end: number; parasha: string | null } | null {
     const w = this.active(now);
-    return w ? { active: true, locked: !!this.locked(now), title: w.title, end: w.end.getTime() } : null;
+    return w ? { active: true, locked: !!this.locked(now), title: w.title, end: w.end.getTime(), parasha: weekly(w) } : null;
   }
   list(now = new Date()): unknown {
     const w = this.next(now), targets = this.deps.targets();
@@ -147,7 +154,7 @@ export class Shabbat {
     const kind = (id: string) => targets.find(t => t.id === id)?.kind ?? '';
     const plan = w ? this.s.steps.flatMap(st => this.times(st, w).map(t => ({ step: st.id, t: t.getTime(), text: `${name(st.entity)} · ${ACTIONS[kind(st.entity)]?.[st.action] ?? st.action}` }))).sort((a, b) => a.t - b.t) : [];
     const { fired: _f, ...settings } = this.s;
-    return { settings, window: w ? { start: w.start.getTime(), end: w.end.getTime(), title: w.title } : null, status: this.status(now), plan, targets, actions: ACTIONS };
+    return { settings, window: w ? { start: w.start.getTime(), end: w.end.getTime(), title: w.title, parasha: weekly(w) } : null, status: this.status(now), plan, targets, actions: ACTIONS };
   }
 
   set(b: Record<string, unknown>): void {

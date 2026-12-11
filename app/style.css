@@ -263,6 +263,15 @@ input, select, textarea { font-size:16px !important; }   /* below 16px iOS zooms
 /* Shabbat clock */
 .shabbar { margin:0 14px 10px; padding:12px 16px; border:1px solid rgba(var(--glow-rgb),.45); border-radius:6px; background:rgba(var(--glow-rgb),.10); color:var(--candle); font-family:var(--serif); font-size:16px; text-align:center; }
 .shab .h .sw { margin-inline-start:auto; }
+/* Shabbat candles: brass candlesticks, warm candle-coloured flames that flicker gently */
+.candles { width:26px; height:26px; flex:none; color:var(--brass-hi); }
+.candles .fl { fill:var(--candle); transform-origin:50% 30%; animation:flick 2.6s ease-in-out infinite; }
+.candles .fl path:last-child { animation:flick 3.1s ease-in-out infinite reverse; transform-box:fill-box; transform-origin:50% 100%; }
+@keyframes flick { 0%,100% { opacity:1; } 45% { opacity:.78; } 60% { opacity:.95; } }
+@media (prefers-reduced-motion: reduce) { .candles .fl, .candles .fl path { animation:none; } }
+.shab .parasha { margin-top:8px; font-family:var(--serif); font-size:19px; color:var(--candle); letter-spacing:.01em; }
+.shabbar { display:flex; align-items:center; justify-content:center; gap:10px; }
+.shabbar .candles { width:24px; height:24px; color:var(--candle); }
 .shab .prow { padding-inline:0; border-bottom:1px solid rgba(var(--brass-rgb),.12); }
 .shab .prow.plan small { margin:0; color:var(--stone); font-size:12.5px; white-space:nowrap; }
 .shab form { margin-top:12px; padding-top:12px; border-top:1px solid var(--line); }
