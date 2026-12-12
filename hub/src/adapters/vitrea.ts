@@ -214,7 +214,7 @@ export class VitreaAdapter implements Adapter {
       if (diff >= 0) { skipped.push(`${id}.${diff}:"${clean(node.keys[diff].name)}"→"${clean(ks[diff].name)}"`); continue; }
       // A switch that was replaced on the wall: the names stay on the old node, the live keys are on the new one (same model, same slots).
       const now = this.d.replaced?.[String(id)];
-      if (now !== undefined && !ks.every(k => keys.some(x => x.node === now && x.akey === k.akey))) { skipped.push(`${id}:הוחלף`); continue; }
+      if (now !== undefined && !ks.every(k => keys.some(x => x.node === now && x.akey === k.akey))) { skipped.push(`${id}→${now}: בבקר ${keys.filter(x => x.node === now).map(x => x.akey).join('/') || 'אין מקשים'} · צריך ${ks.map(k => k.akey).join('/')}`); continue; }
       ks.forEach((k, i) => this.adminIndex.set(`${now ?? id}:${k.akey}`, { node: id, key: i }));
     }
     const told = `${this.adminIndex.size}/${skipped.join(',')}`;
