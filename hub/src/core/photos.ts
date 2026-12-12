@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, unlinkSync, statSync, statfsSync, createReadStream, createWriteStream, openSync, readSync, closeSync, readdirSync } from 'node:fs';
-import { join, extname } from 'node:path';
+import { join, extname, resolve, sep } from 'node:path';
+import { DatabaseSync as Sqlite } from 'node:sqlite';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -18,6 +19,11 @@ const MIME: Record<string, string> = {
   dng: 'image/x-adobe-dng', mov: 'video/quicktime', mp4: 'video/mp4', m4v: 'video/x-m4v',
 };
 const VIDEO = new Set(['mov', 'mp4', 'm4v']);
+// extra kinds that only the old archive has (shown as-is; the browser plays what it can)
+const ARCHIVE_MIME: Record<string, string> = {
+  bmp: 'image/bmp', tif: 'image/tiff', tiff: 'image/tiff', avi: 'video/x-msvideo', '3gp': 'video/3gpp', mts: 'video/mp2t', m2ts: 'video/mp2t',
+  mkv: 'video/x-matroska', wmv: 'video/x-ms-wmv', mpg: 'video/mpeg', mpeg: 'video/mpeg',
+};
 const MAX_FILE = 8 * 1024 ** 3;           // one video can be big; nothing in a phone is larger than this
 const MIN_FREE = 2 * 1024 ** 3;           // stop taking files before the drive is full
 const MAX_THUMB = 1024 * 1024;
@@ -103,8 +109,18 @@ export class Photos {
   readonly root: string;
   private log: (level: 'info' | 'warn', msg: string) => void;
 
-  constructor(dataDir: string, db: DatabaseSync, root: string, log: (level: 'info' | 'warn', msg: string) => void) {
+  // ---- the old family archive (the TOSHIBA backup drive), read-only; indexed by ops/media/archive.mjs. Parents only. ----
+  private archiveRoot: string | null;
+  private archiveFile: string;
+  private archiveThumbs: string;
+  private adb: DatabaseSync | null = null;
+  private yearsCache: { at: number; v: unknown } | null = null;
+
+  constructor(dataDir: string, db: DatabaseSync, root: string, log: (level: 'info' | 'warn', msg: string) => void, archiveRoot: string | null = null) {
     this.db = db; this.root = root; this.log = log;
+    this.archiveRoot = archiveRoot ? resolve(archiveRoot) : null;
+    this.archiveFile = join(dataDir, 'archive.db');
+    this.archiveThumbs = join(dataDir, 'archive-thumbs');
     this.keysFile = join(dataDir, 'photos-keys.json');
     if (existsSync(this.keysFile)) this.keys = JSON.parse(readFileSync(this.keysFile, 'utf8'));
     db.exec(`
@@ -249,6 +265,63 @@ export class Photos {
     createReadStream(file).pipe(res);
   }
 
+  // ---- archive ----
+  private archiveDb(): DatabaseSync | null {
+    if (this.adb) return this.adb;
+    if (!this.archiveRoot || !existsSync(this.archiveFile)) return null;
+    try { this.adb = new Sqlite(this.archiveFile, { readOnly: true }); } catch { return null; }
+    return this.adb;
+  }
+  private archiveStatus() {
+    const a = this.archiveDb();
+    if (!a) return { ready: false };
+    const m = Object.fromEntries((a.prepare('SELECT k, v FROM meta').all() as { k: string; v: string }[]).map(r => [r.k, r.v]));
+    const c = a.prepare('SELECT COUNT(*) n FROM items WHERE thumb = 1').get() as { n: number };
+    let progress: unknown = null; try { progress = m.progress ? JSON.parse(m.progress) : null; } catch { /* keep null */ }
+    return { ready: true, count: c.n, total: Number(m.total ?? 0), finished: !!m.finished && Number(m.finished) >= Number(m.started ?? 0), progress };
+  }
+  private archiveYears() {
+    if (this.yearsCache && Date.now() - this.yearsCache.at < 60_000) return this.yearsCache.v;
+    const a = this.archiveDb();
+    const v = a ? a.prepare(`SELECT CAST(strftime('%Y', taken / 1000, 'unixepoch', 'localtime') AS INTEGER) year, COUNT(*) n
+      FROM items WHERE thumb = 1 GROUP BY year ORDER BY year DESC`).all() : [];
+    this.yearsCache = { at: Date.now(), v };
+    return v;
+  }
+  private archiveList(year: number, before: number, limit: number) {
+    const a = this.archiveDb();
+    if (!a) return [];
+    const from = new Date(year, 0, 1).getTime(), to = Math.min(new Date(year + 1, 0, 1).getTime(), before);
+    return a.prepare(`SELECT id, kind, ext, taken FROM items WHERE thumb = 1 AND taken >= ? AND taken < ? ORDER BY taken DESC, id DESC LIMIT ?`)
+      .all(from, to, limit);
+  }
+  private async archiveRoute(req: IncomingMessage, res: ServerResponse, p: string, url: URL, v: Viewer, send: Send): Promise<void> {
+    if (!(v.admin || (v.local && !v.person))) { send(res, 403, { ok: false, error: 'הארכיון פתוח להורים בלבד' }); return; }
+    if (p === '/api/photos/archive/status') { send(res, 200, { ok: true, ...this.archiveStatus() }); return; }
+    if (p === '/api/photos/archive/years') { send(res, 200, { ok: true, years: this.archiveYears() }); return; }
+    if (p === '/api/photos/archive') {
+      const year = Number(url.searchParams.get('year'));
+      if (!Number.isInteger(year) || year < 1900 || year > 3000) { send(res, 400, { ok: false, error: 'year' }); return; }
+      const before = Number(url.searchParams.get('before')) || Date.now() + 86400_000;
+      const limit = Math.min(Math.max(Number(url.searchParams.get('limit')) || 60, 1), 300);
+      send(res, 200, { ok: true, items: this.archiveList(year, before, limit) }); return;
+    }
+    const m = /^\/api\/photos\/archive\/(file|thumb)\/([0-9a-f]{16})$/.exec(p);
+    const a = this.archiveDb();
+    const r = m && a ? a.prepare('SELECT path, ext, thumb FROM items WHERE id = ?').get(m[2]) as { path: string; ext: string; thumb: number } | undefined : undefined;
+    if (!m || !r || req.method === 'POST') { send(res, 404, { ok: false, error: 'not found' }); return; }
+    if (m[1] === 'thumb') {
+      const f = join(this.archiveThumbs, `${m[2]}.jpg`);
+      if (r.thumb !== 1 || !existsSync(f)) { send(res, 404, { ok: false, error: 'no thumb' }); return; }
+      this.serveFile(req, res, f, 'image/jpeg'); return;
+    }
+    const root = this.archiveRoot!;
+    const file = resolve(root, r.path);
+    if (!file.startsWith(root + sep)) { send(res, 404, { ok: false, error: 'not found' }); return; }
+    if (!existsSync(file)) { send(res, 503, { ok: false, error: 'כונן הארכיון לא מחובר' }); return; }
+    this.serveFile(req, res, file, ARCHIVE_MIME[r.ext] ?? MIME[r.ext] ?? 'application/octet-stream');
+  }
+
   private async readBody(req: IncomingMessage, max: number): Promise<Buffer | null> {
     const parts: Buffer[] = []; let n = 0;
     for await (const c of req) { n += (c as Buffer).length; if (n > max) return null; parts.push(c as Buffer); }
@@ -276,6 +349,9 @@ export class Photos {
     if (!v) { send(res, 401, { ok: false, error: 'המכשיר הזה עוד לא צורף לבית' }); return true; }
     const me = v.person?.id ?? null;
 
+    if ((p === '/api/photos/archive' || p.startsWith('/api/photos/archive/')) && req.method !== 'POST') {
+      await this.archiveRoute(req, res, p, url, v, send); return true;
+    }
     if (p === '/api/photos/upload' && req.method === 'POST') {
       // from the app. The server's own screen has no person: those go straight to the family album (the old library's import).
       const r = await this.receive(req, me ?? 'family', !me || url.searchParams.get('shared') === '1');

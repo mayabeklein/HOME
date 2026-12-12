@@ -629,7 +629,30 @@ $('house').addEventListener('submit', async e => {
 
 // ---------- family photos: our own library on the home drive (no third-party app) ----------
 let PH = { items: [], more: false, album: '', st: null, otd: [], view: -1, key: '', busy: false };
+// the old family archive (the TOSHIBA backup drive): parents only, read-only, by year
+let AR = { st: null, years: [], year: 0, items: [], more: false, err: '' };
+const arcAllowed = () => ME.admin || (ME.local && !ME.person);
+async function loadArchive(reset) {
+  PH.busy = true;
+  try {
+    if (reset || !AR.st) {
+      const [st, y] = await Promise.all([fetch('/api/photos/archive/status').then(r => r.json()), fetch('/api/photos/archive/years').then(r => r.json())]);
+      AR.st = st; AR.years = y.years || [];
+      AR.err = st.ok === false ? (st.error || 'הארכיון לא זמין') : '';
+      if (!AR.years.some(x => x.year === AR.year)) AR.year = AR.years[0]?.year || 0;
+    }
+    if (AR.year) {
+      const before = !reset && AR.items.length ? AR.items[AR.items.length - 1].taken : '';
+      const list = await (await fetch(`/api/photos/archive?year=${AR.year}&limit=90${before ? '&before=' + before : ''}`)).json();
+      const got = list.items || [];
+      AR.items = reset ? got : AR.items.concat(got); AR.more = got.length === 90;
+    } else { AR.items = []; AR.more = false; }
+  } catch { AR.err = 'אין חיבור לשרת הבית'; }
+  PH.busy = false;
+  renderPhotos();
+}
 async function loadPhotos(reset) {
+  if (PH.album === 'archive') { if (!PH.busy) loadArchive(reset); return; }
   if (PH.busy) return;
   PH.busy = true;
   try {
@@ -647,22 +670,43 @@ async function loadPhotos(reset) {
   PH.busy = false;
   renderPhotos();
 }
-const phThumb = p => `/api/photos/thumb/${p.id}`;
+const phBase = list => list === 'arc' ? '/api/photos/archive' : '/api/photos';
+const phArr = list => list === 'otd' ? PH.otd : list === 'arc' ? AR.items : PH.items;
+const phThumb = (p, list) => `${phBase(list)}/thumb/${p.id}`;
 const phDay = ts => { const d = new Date(ts); return isNaN(d) ? '' : d.toLocaleDateString('he-IL', { day: 'numeric', month: 'long', year: 'numeric' }); };
 function phTile(p, i, list) {
-  const img = `<img loading="lazy" alt="" src="${phThumb(p)}" onerror="this.onerror=null;${p.kind === 'video' ? "this.remove()" : `this.src='/api/photos/file/${p.id}'`}">`;
+  const img = `<img loading="lazy" alt="" src="${phThumb(p, list)}" onerror="this.onerror=null;${p.kind === 'video' || list === 'arc' ? "this.remove()" : `this.src='/api/photos/file/${p.id}'`}">`;
   return `<button type="button" class="ph" data-ph="${i}" data-list="${list}">${p.kind === 'video' ? `<i class="phv">▶</i>` : ''}${img}</button>`;
+}
+function renderArchive() {
+  const s = AR.st || {}, n = x => (x ?? 0).toLocaleString('he-IL');
+  const p = s.progress, working = s.ready && !s.finished;
+  let html = `<div class="card"><div class="h">${ic('photos')}הארכיון מהטושיבה</div><div class="meta">התמונות והסרטונים מהגיבוי הישן של המשפחה, לפי שנים. רק לצפייה: שום דבר בכונן לא נמחק ולא משתנה. פתוח להורים בלבד.</div>
+    ${!s.ready ? `<div class="meta">הסידור עוד לא התחיל. הוא יתחיל לבד אחרי שבדיקת הכפילויות בכונן תסתיים, והתמונות יופיעו כאן בהדרגה.</div>`
+      : `<div class="meta">${n(s.count)} תמונות וסרטונים מוכנים${working && p ? ` · מסדר עכשיו: ${n(p.done)} מתוך ${n(p.total)}` : ''}</div>`}</div>`;
+  if (AR.err) html += `<p class="none">${esc(AR.err)}</p>`;
+  if (AR.years.length) html += `<div class="chips">${AR.years.map(y => `<button type="button" class="chip${AR.year === y.year ? ' lit' : ''}" data-aryear="${y.year}">${y.year} · ${n(y.n)}</button>`).join('')}</div>`;
+  let grid = '', lastM = '';
+  AR.items.forEach((it, i) => {
+    const d = new Date(it.taken), m = isNaN(d) ? '' : d.toLocaleDateString('he-IL', { month: 'long', year: 'numeric' });
+    if (m !== lastM) { grid += (lastM ? '</div>' : '') + `<div class="phday">${m}</div><div class="phgrid">`; lastM = m; }
+    grid += phTile(it, i, 'arc');
+  });
+  if (lastM) grid += '</div>';
+  return html + grid + (AR.more ? `<div class="rowbtns"><button type="button" class="pbtn" data-phmore>עוד מהשנה הזאת</button></div>` : '');
 }
 function renderPhotos() {
   const el = $('photos');
   if (!el) return;
+  const chipsList = [['', 'הכול'], ['mine', 'שלי'], ['family', 'משותף למשפחה']].concat(arcAllowed() ? [['archive', 'הארכיון מהטושיבה']] : []);
+  const albums = `<div class="chips">${chipsList.map(a => `<button type="button" class="chip${PH.album === a[0] ? ' lit' : ''}" data-phalb="${a[0]}">${a[1]}</button>`).join('')}</div>`;
+  if (PH.album === 'archive') { el.innerHTML = albums + renderArchive(); return; }
   const st = PH.st || {};
   const gb = b => (b / 1e9).toFixed(b > 1e10 ? 0 : 1);
   const head = !st.ready
     ? `<div class="card"><div class="h">${ic('photos')}הכונן של התמונות עוד לא מחובר</div><div class="meta">ברגע שהכונן יחובר לשרת הבית, התמונות יישמרו עליו.</div></div>`
     : `<div class="phhead"><div><b>${(st.count ?? 0).toLocaleString('he-IL')}</b> תמונות וסרטונים<span> · נשארו ${gb(st.free || 0)} ג"ב פנויים</span></div>
        <button type="button" class="pbtn solid" data-phup>העלאה מהמכשיר</button></div>`;
-  const albums = `<div class="chips">${[['', 'הכול'], ['mine', 'שלי'], ['family', 'משותף למשפחה']].map(a => `<button type="button" class="chip${PH.album === a[0] ? ' lit' : ''}" data-phalb="${a[0]}">${a[1]}</button>`).join('')}</div>`;
   const otd = PH.otd.length ? `<h2>היום, בשנים קודמות</h2><div class="phgrid">${PH.otd.slice(0, 12).map((p, i) => phTile(p, i, 'otd')).join('')}</div>` : '';
   let grid = '', lastDay = '';
   PH.items.forEach((p, i) => {
@@ -680,13 +724,16 @@ function renderPhotos() {
     + (PH.more ? `<div class="rowbtns"><button type="button" class="pbtn" data-phmore>עוד תמונות</button></div>` : '') + key;
 }
 function phOpen(list, i) {
-  const arr = list === 'otd' ? PH.otd : PH.items, p = arr[i];
+  const arr = phArr(list), p = arr[i];
   if (!p) return;
   PH.view = { list, i };
   let v = $('phview');
   if (!v) { v = document.createElement('div'); v.id = 'phview'; document.body.appendChild(v); }
-  const mine = ME.admin || (ME.person && p.person === ME.person.id);
-  const media = p.kind === 'video' ? `<video src="/api/photos/file/${p.id}" controls playsinline autoplay></video>` : `<img src="/api/photos/file/${p.id}" alt="">`;
+  const mine = list !== 'arc' && (ME.admin || (ME.person && p.person === ME.person.id));
+  const src = `${phBase(list)}/file/${p.id}`;
+  const web = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'heic', 'heif'].includes(p.ext);
+  const media = p.kind === 'video' ? `<video src="${src}" poster="${phThumb(p, list)}" controls playsinline autoplay></video>`
+    : list === 'arc' && !web ? `<img src="${phThumb(p, list)}" alt="">` : `<img src="${src}" alt="">`;
   v.innerHTML = `<div class="phbar"><button type="button" class="pbtn" data-phclose>סגירה</button><span>${phDay(p.taken)}</span>
     ${mine ? `<button type="button" class="pbtn" data-phshare="${p.shared ? 0 : 1}">${p.shared ? 'להסתיר מהמשפחה' : 'לשתף עם המשפחה'}</button><button type="button" class="pbtn" data-phtrash>להעביר לסל</button>` : ''}</div>
     <div class="phmedia">${media}</div>
@@ -708,7 +755,7 @@ document.addEventListener('click', async e => {
   if (t.closest('[data-phclose]')) return phClose();
   const st = t.closest('[data-phstep]');
   if (st) return phOpen(PH.view.list, PH.view.i + +st.dataset.phstep);
-  const arr = PH.view.list === 'otd' ? PH.otd : PH.items, p = arr[PH.view.i];
+  const arr = phArr(PH.view.list), p = arr[PH.view.i];
   const sh = t.closest('[data-phshare]');
   if (sh && p && await phPost('/api/photos/share', { id: p.id, shared: sh.dataset.phshare === '1' })) {
     p.shared = sh.dataset.phshare === '1'; toast(p.shared ? 'משותף עם המשפחה' : 'רק אצלך', true); phOpen(PH.view.list, PH.view.i);
@@ -727,6 +774,7 @@ $('photos').addEventListener('click', async e => {
   const t = e.target, tile = t.closest('[data-ph]'), alb = t.closest('[data-phalb]');
   if (tile) phOpen(tile.dataset.list, +tile.dataset.ph);
   else if (alb) { PH.album = alb.dataset.phalb; loadPhotos(true); }
+  else if (t.closest('[data-aryear]')) { AR.year = +t.closest('[data-aryear]').dataset.aryear; AR.items = []; AR.more = false; renderPhotos(); loadArchive(false); }
   else if (t.closest('[data-phmore]')) loadPhotos(false);
   else if (t.closest('[data-phup]')) $('ph-in').click();
   else if (t.closest('[data-phkey]')) {
