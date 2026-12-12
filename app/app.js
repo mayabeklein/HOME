@@ -1380,7 +1380,7 @@ function pushPerms(p) {
   const on = new Set(p.push || []);
   return `<h2>התראות לטלפון של ${esc(p.name)}</h2>
     <div class="meta small" style="margin:0 4px 10px">מה שנבחר כאן יגיע לטלפון של ${esc(p.name)}, אחרי שיפעיל/תפעיל התראות מהפעמון בטלפון. בשבת ובחג לא נשלחות התראות.</div>
-    <div class="proom">${Object.entries(FAM.topics || PTOPIC).map(([t, n]) => `<div class="prow"><span>${esc(n)}</span>${sw(on.has(t), `data-push="${esc(t)}"`)}</div>`).join('')}</div>`;
+    <div class="proom">${Object.entries(FAM.topics || PTOPIC).map(([t, n]) => `<div class="prow"><span>${esc(n)}</span>${sw(on.has(t), `data-ptopic="${esc(t)}"`)}</div>`).join('')}</div>`;
 }
 function renderPerms(p) {
   if (!p) { $('fam-perms').innerHTML = ''; return; }
