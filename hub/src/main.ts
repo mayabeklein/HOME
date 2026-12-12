@@ -328,7 +328,7 @@ const locFile = join(dataDir, 'location.json');
 const loc = existsSync(locFile) ? JSON.parse(readFileSync(locFile, 'utf8')) : (config.location ?? {});
 const place = { lat: Number(loc.lat ?? 32.08), lon: Number(loc.lon ?? 34.78) };
 const targets = () => [
-  ...catalog().map(i => ({ id: i.id, name: i.name, room: i.kind === 'scene' ? 'רגעים' : i.room, kind: i.kind })),
+  ...catalog().map(i => ({ id: i.id, name: labels.name(i.id, i.name), room: i.kind === 'scene' ? 'רגעים' : i.room, kind: i.kind })),
   ...devices.filter(d => ['marantz', 'pioneer', 'samsung'].includes(d.type)).map(d => ({ id: d.id, name: d.name, room: 'מדיה', kind: d.type === 'marantz' ? 'receiver' : 'media' })),
 ];
 const shabbat = new Shabbat(dataDir, place, {
