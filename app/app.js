@@ -256,11 +256,12 @@ function renderChrome() {
   $('meb').style.background = p ? p.color : '';
   if (SHEET) renderSheet();
 }
-// ---------- notifications to this phone (parents only for now) ----------
+// ---------- notifications to this phone (anyone with a paired phone; which kinds each person gets is set in the family screen) ----------
 // The hub decides what is worth a notification; the phone only turns it on or off. iPhone: only from the home-screen icon.
+const PTOPIC = { internet: 'נפילת אינטרנט', down: 'מכשיר שלא עונה', rain: 'גשם', sched: 'תזמון שלא בוצע' };
 let PUSH = '';   // '' unknown · on · off · denied · home (open from the icon first) · na (this browser cannot)
 async function pushCheck() {
-  if (!ME.admin) { PUSH = ''; return; }
+  if (!ME.person) { PUSH = ''; return; }
   if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
     PUSH = /iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone ? 'home' : 'na'; return;
   }
@@ -268,9 +269,10 @@ async function pushCheck() {
   try { const reg = await navigator.serviceWorker.ready; PUSH = (await reg.pushManager.getSubscription()) ? 'on' : 'off'; } catch { PUSH = 'na'; }
 }
 function pushRow() {
-  if (!ME.admin || !PUSH) return '';
+  if (!ME.person || !PUSH) return '';
+  const mine = (ME.push || []).map(t => PTOPIC[t]).filter(Boolean).join(', ') || 'עוד לא נבחרו התראות. הורה בוחר במסך המשפחה';
   const row = (b, s, btn) => `<div class="srow"><div class="rn"><b>${b}</b><span>${s}</span></div>${btn}</div>`;
-  if (PUSH === 'on') return row('התראות לטלפון: פועל', 'נפילת אינטרנט, מכשיר שלא עונה, גשם, תזמון שלא בוצע', `<button type="button" class="pbtn" data-push="test">בדיקה</button><button type="button" class="pbtn" data-push="off">כיבוי</button>`);
+  if (PUSH === 'on') return row('התראות לטלפון: פועל', esc(mine), `<button type="button" class="pbtn" data-push="test">בדיקה</button><button type="button" class="pbtn" data-push="off">כיבוי</button>`);
   if (PUSH === 'off') return row('התראות לטלפון: כבוי', 'הבית ישלח הודעה רק כשבאמת צריך', `<button type="button" class="pbtn solid" data-push="on">הפעלה</button>`);
   if (PUSH === 'denied') return row('התראות לטלפון: חסום', 'בהגדרות האייפון, תחת KLEIN, מאשרים התראות');
   if (PUSH === 'home') return row('התראות לטלפון', 'כדי להפעיל, פותחים את KLEIN מהאייקון במסך הבית');
@@ -1374,9 +1376,15 @@ function phoneGuide(p) {
     <button type="button" class="ghost" id="fphoneclose">סגירה</button>
   </div>`;
 }
+function pushPerms(p) {
+  const on = new Set(p.push || []);
+  return `<h2>התראות לטלפון של ${esc(p.name)}</h2>
+    <div class="meta small" style="margin:0 4px 10px">מה שנבחר כאן יגיע לטלפון של ${esc(p.name)}, אחרי שיפעיל/תפעיל התראות מהפעמון בטלפון. בשבת ובחג לא נשלחות התראות.</div>
+    <div class="proom">${Object.entries(FAM.topics || PTOPIC).map(([t, n]) => `<div class="prow"><span>${esc(n)}</span>${sw(on.has(t), `data-push="${esc(t)}"`)}</div>`).join('')}</div>`;
+}
 function renderPerms(p) {
   if (!p) { $('fam-perms').innerHTML = ''; return; }
-  if (p.role === 'admin') { $('fam-perms').innerHTML = `<div class="card"><div class="h">הרשאות</div><div class="meta">${esc(p.name)} רואה ושולט בכל הבית, כולל המסך הזה.</div></div>`; return; }
+  if (p.role === 'admin') { $('fam-perms').innerHTML = `<div class="card"><div class="h">הרשאות</div><div class="meta">${esc(p.name)} רואה ושולט בכל הבית, כולל המסך הזה.</div></div>${pushPerms(p)}`; return; }
   const allowed = new Set(p.allowed);
   const last = r => r.name === 'תרחישים';
   const rooms = [...FAM.rooms].sort((x, y) => last(x) - last(y) || x.name.localeCompare(y.name, 'he')).map(r => {
@@ -1389,7 +1397,8 @@ function renderPerms(p) {
   $('fam-perms').innerHTML = `<h2>ההרשאות של ${esc(p.name)}</h2>
     <div class="meta small" style="margin:0 4px 10px">מתג של חדר פותח את כל מה שבו. לחיצה על שם החדר פותחת פירוט, ושם אפשר להוסיף או להוריד פריט בודד. מה שסגור פשוט לא מופיע אצל ${esc(p.name)}. המפסקים בקיר עובדים תמיד.</div>
     <div class="proom"><div class="prow head"><span><b>מדיה</b><small>טלוויזיות ורסיברים</small></span>${sw(!!p.sections.media, 'data-section="media"')}</div></div>
-    ${rooms || '<div class="empty">מפת הבית עוד לא נטענה.</div>'}`;
+    ${rooms || '<div class="empty">מפת הבית עוד לא נטענה.</div>'}
+    ${pushPerms(p)}`;
 }
 
 $('fam-people').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (b) { sel = b.dataset.p; renderFamily(); } });
@@ -1430,7 +1439,7 @@ $('fam-perms').addEventListener('click', e => {
   if (s) {
     const allow = s.getAttribute('aria-checked') !== 'true';
     const d = s.dataset;
-    post('perm', { person: sel, allow, ...(d.room ? { room: d.room } : d.item ? { item: d.item } : { section: d.section }) });
+    post('perm', { person: sel, allow, ...(d.room ? { room: d.room } : d.item ? { item: d.item } : d.ptopic ? { push: d.ptopic } : { section: d.section }) });
     return;
   }
   const h = e.target.closest('[data-open]');

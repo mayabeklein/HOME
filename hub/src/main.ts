@@ -290,31 +290,31 @@ state.on('change', (next, prev) => {
     ctx.log(lvl, next.device, next.online ? `${labels.name(next.id, next.name)} חזר לפעול` : `${labels.name(next.id, next.name)} לא מגיב`);
     // a critical device that is still silent 3 minutes later goes to the parents' phones (a short blink does not)
     if (lvl === 'warn') setTimeout(() => {
-      if (state.entities.get(next.id)?.online === false) alert(`down:${next.id}`, 6 * 60, 'משהו בבית לא מגיב', `${labels.name(next.id, next.name)} לא מגיב כבר כמה דקות`);
+      if (state.entities.get(next.id)?.online === false) alert('down', `down:${next.id}`, 6 * 60, 'משהו בבית לא מגיב', `${labels.name(next.id, next.name)} לא מגיב כבר כמה דקות`);
     }, 3 * 60000);
   }
   followLinks(next, prev);
 });
 
-// ---- What goes to the phones. Parents only for now; never on Shabbat or a festival; each kind at most once in its quiet time.
+// ---- What goes to the phones. Each person gets only the kinds a parent chose for them (admin screen); never on Shabbat or a festival; each kind at most once in its quiet time.
 // Deliberately NOT every warning: the log also holds switch retries, TV failures and login noise (decided 12.12.2026).
-function alert(tag: string, quietMin: number, title: string, body: string): void {
+function alert(topic: string, tag: string, quietMin: number, title: string, body: string): void {
   try {
     if (shabbat.status()?.active) return;
-    const parents = family.people.filter(p => p.role === 'admin').map(p => p.id);
-    void push.send(parents, { title, body, url: './', tag }, quietMin);
+    const to = family.people.filter(p => family.wants(p, topic)).map(p => p.id);
+    if (to.length) void push.send(to, { title, body, url: './', tag }, quietMin);
   } catch { /* still starting up */ }
 }
 function notify(level: string, source: string, msg: string): void {
   if (source === 'push') return;
   if (source === 'internet' && msg.startsWith('האינטרנט חזר')) {
     const sec = Number(/(\d+) שניות/.exec(msg)?.[1] ?? 0);
-    if (sec >= 180) alert('internet', 60, 'האינטרנט נפל וחזר', `לא היה אינטרנט בבית כ-${Math.round(sec / 60)} דקות. עכשיו הוא חזר.`);
+    if (sec >= 180) alert('internet', 'internet', 60, 'האינטרנט נפל וחזר', `לא היה אינטרנט בבית כ-${Math.round(sec / 60)} דקות. עכשיו הוא חזר.`);
     return;
   }
   if (level !== 'warn') return;
-  if (/^(יורד|צפוי) גשם/.test(msg)) alert('rain', 6 * 60, 'גשם', msg);
-  else if (msg.includes('לא בוצע היום')) alert('sched:' + msg, 12 * 60, 'תזמון לא בוצע', msg);
+  if (/^(יורד|צפוי) גשם/.test(msg)) alert('rain', 'rain', 6 * 60, 'גשם', msg);
+  else if (msg.includes('לא בוצע היום')) alert('sched', 'sched:' + msg, 12 * 60, 'תזמון לא בוצע', msg);
 }
 
 // Linked lights (home.json "links": [{ from, to }]): when "from" goes on or off, "to" follows it.

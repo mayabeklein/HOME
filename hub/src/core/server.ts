@@ -112,7 +112,7 @@ export function startServer(opts: { host: string; port: number; appDir: string; 
         }
         const v = viewer(req, url.searchParams.get('as'));
         if (p === '/api/me') return send(res, 200, v
-          ? { paired: true, lan: !isLoopback(opts.host) && opts.host !== 'localhost', admin: v.admin, local: v.local, person: family.publicPerson(v.person), media: family.section(v.person, v.admin, 'media'), told: v.person && !v.admin && activity ? activity.told(v.person) : null, shabbat: opts.shabbat?.().status() ?? null }
+          ? { paired: true, lan: !isLoopback(opts.host) && opts.host !== 'localhost', admin: v.admin, local: v.local, person: family.publicPerson(v.person), media: family.section(v.person, v.admin, 'media'), push: family.pushTopics(v.person), told: v.person && !v.admin && activity ? activity.told(v.person) : null, shabbat: opts.shabbat?.().status() ?? null }
           : { paired: false });
         // Photos: the phone's Shortcut uploads with a personal key (no cookie); the app uses the cookie.
         if (opts.photos && p.startsWith('/api/photos') && await opts.photos.handle(req, res, p, url, v, send, family.people)) return;
@@ -197,6 +197,7 @@ export function startServer(opts: { host: string; port: number; appDir: string; 
                 if (b.room !== undefined) family.setRoom(who, String(b.room), !!b.allow);
                 else if (b.item !== undefined) family.setItem(who, String(b.item), !!b.allow);
                 else if (b.section !== undefined) family.setSection(who, String(b.section), !!b.allow);
+                else if (b.push !== undefined) family.setPush(who, String(b.push), !!b.allow);
                 else return send(res, 400, { ok: false, error: 'חסר מה לשנות' });
                 return send(res, 200, { ok: true });
               case 'pair': return send(res, 200, { ok: true, ...family.pairCode(who) });

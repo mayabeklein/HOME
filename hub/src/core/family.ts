@@ -8,7 +8,7 @@ import { EventEmitter } from 'node:events';
 
 export type Item = { id: string; name: string; kind: string; room: string };
 export type PhoneDevice = { id: string; label: string; hash: string; created: number; lastSeen: number };
-export type Perm = { rooms: string[]; items: Record<string, boolean>; sections: Record<string, boolean> };
+export type Perm = { rooms: string[]; items: Record<string, boolean>; sections: Record<string, boolean>; push?: Record<string, boolean> };
 export type Person = {
   id: string; name: string; role: 'admin' | 'child'; birth: string; initial: string; color: string;
   perm: Perm; devices: PhoneDevice[];
@@ -25,6 +25,8 @@ const SEED: { id: string; name: string; role: 'admin' | 'child'; color: string; 
 ];
 export const COLORS = ['#7C4A55', '#3F5568', '#4F5B45', '#8A5A3C', '#5B4B6E', '#6B5A2E', '#3E5A57', '#7A2A3A'];
 const SECTIONS = ['media'];
+// Kinds of phone notifications. A parent chooses per person which kinds reach their phone (default: parents all, children none).
+export const PUSH_TOPICS: Record<string, string> = { internet: 'נפילת אינטרנט', down: 'מכשיר שלא עונה', rain: 'גשם', sched: 'תזמון שלא בוצע' };
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 
 export class Family extends EventEmitter {
@@ -74,6 +76,14 @@ export class Family extends EventEmitter {
     return !!it.room && p.perm.rooms.includes(it.room);
   }
   section(p: Person | null, admin: boolean, name: string): boolean { return admin || !!p?.perm.sections[name]; }
+
+  wants(p: Person, topic: string): boolean { return p.perm.push?.[topic] ?? p.role === 'admin'; }
+  pushTopics(p: Person | null): string[] { return p ? Object.keys(PUSH_TOPICS).filter(t => this.wants(p, t)) : []; }
+  setPush(id: string, topic: string, allow: boolean): void {
+    if (!(topic in PUSH_TOPICS)) throw new Error('סוג התראה לא קיים');
+    (this.must(id).perm.push ??= {})[topic] = allow;
+    this.save();
+  }
 
   setRoom(id: string, room: string, allow: boolean): void {
     const p = this.must(id);
@@ -169,10 +179,10 @@ export class Family extends EventEmitter {
     const rooms: { name: string; items: Item[] }[] = [];
     for (const it of items) { let r = rooms.find(x => x.name === it.room); if (!r) rooms.push(r = { name: it.room, items: [] }); r.items.push(it); }
     return {
-      colors: COLORS, rooms,
+      colors: COLORS, rooms, topics: PUSH_TOPICS,
       people: this.people.map(p => ({
         id: p.id, name: p.name, role: p.role, birth: p.birth, initial: p.initial, color: p.color,
-        rooms: p.perm.rooms, sections: p.perm.sections,
+        rooms: p.perm.rooms, sections: p.perm.sections, push: this.pushTopics(p),
         allowed: p.role === 'admin' ? null : items.filter(it => this.can(p, false, it)).map(it => it.id),
         devices: p.devices.map(d => ({ id: d.id, label: d.label, created: d.created, lastSeen: d.lastSeen })),
       })),
