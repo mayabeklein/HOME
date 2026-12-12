@@ -26,6 +26,7 @@ import { Schedules } from './core/schedules.ts';
 import { Shabbat } from './core/shabbat.ts';
 import { Labels } from './core/labels.ts';
 import { Today } from './core/today.ts';
+import { Photos } from './core/photos.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const configDir = process.env.HOME_CONFIG ?? join(root, 'config');
@@ -198,6 +199,8 @@ const byDevice = new Map<string, PollAdapter>();
 let onlineFn: (person: string) => number = () => 0;
 // What parents see about each phone's use of the app. Local only (data/home.db, data/watch.json).
 const activity = new Activity(dataDir, db, { online: id => onlineFn(id), warn: msg => ctx.log('warn', 'family', msg) });
+// The family photo library: files on the photos drive, index in home.db. Built here, no outside app.
+const photos = new Photos(dataDir, db.db, process.env.HOME_PHOTOS ?? config.photos?.root ?? '/srv/photos/library', (level, msg) => ctx.log(level, 'photos', msg));
 const { broadcast, online } = startServer({
   host: config.server?.host ?? '127.0.0.1', port: config.server?.port ?? 8787,
   appDir: join(root, 'app'), state, db, family, inventory, started, controlEnabled: !!config.control?.enabled,
@@ -213,6 +216,7 @@ const { broadcast, online } = startServer({
   house: { get: () => labelled(spacesFor(() => true, true)).spaces, edit: houseEdit },
   moments: { get: momentsInfo, edit: momentEdit },
   labels,
+  photos,
   relabel: r => {
     const e = r.id ? state.entities.get(r.id) : undefined;
     if (e) broadcast('entity', labels.present(e));

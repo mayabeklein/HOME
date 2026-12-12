@@ -10,6 +10,7 @@ import type { Schedules } from './schedules.ts';
 import type { Shabbat } from './shabbat.ts';
 import type { Activity } from './activity.ts';
 import type { Labels } from './labels.ts';
+import type { Photos } from './photos.ts';
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -35,7 +36,7 @@ function readJson(req: IncomingMessage, max = 4096): Promise<any> {
   });
 }
 
-export function startServer(opts: { host: string; port: number; appDir: string; state: State; db: Db; family: Family; inventory: Inventory; started: number; controlEnabled: boolean; setup?: SetupHandlers; command?: CommandHandler; phone?: (person: string) => { rows: string[]; hub: string }; restart?: () => void; schedules?: () => Schedules; shabbat?: () => Shabbat; today?: (can: (it: { id: string; name: string; kind: string; room: string }) => boolean) => unknown; activity?: Activity; house?: { get: () => unknown; edit: (op: string, b: Record<string, unknown>) => void }; moments?: { get: () => unknown; edit: (op: string, b: Record<string, unknown>) => void }; spaces?: (can: (it: { id: string; name: string; kind: string; room: string }) => boolean) => unknown; labels?: Labels; relabel?: (r: { id?: string; what: string }) => void }) {
+export function startServer(opts: { host: string; port: number; appDir: string; state: State; db: Db; family: Family; inventory: Inventory; started: number; controlEnabled: boolean; setup?: SetupHandlers; command?: CommandHandler; phone?: (person: string) => { rows: string[]; hub: string }; restart?: () => void; schedules?: () => Schedules; shabbat?: () => Shabbat; today?: (can: (it: { id: string; name: string; kind: string; room: string }) => boolean) => unknown; activity?: Activity; house?: { get: () => unknown; edit: (op: string, b: Record<string, unknown>) => void }; moments?: { get: () => unknown; edit: (op: string, b: Record<string, unknown>) => void }; spaces?: (can: (it: { id: string; name: string; kind: string; room: string }) => boolean) => unknown; labels?: Labels; photos?: Photos; relabel?: (r: { id?: string; what: string }) => void }) {
   const { state, db, family, activity } = opts;
   const clients = new Map<ServerResponse, Viewer>();
   // phones of this person with the app open right now (the hub PC's own preview does not count)
@@ -112,6 +113,8 @@ export function startServer(opts: { host: string; port: number; appDir: string; 
         if (p === '/api/me') return send(res, 200, v
           ? { paired: true, lan: !isLoopback(opts.host) && opts.host !== 'localhost', admin: v.admin, local: v.local, person: family.publicPerson(v.person), media: family.section(v.person, v.admin, 'media'), told: v.person && !v.admin && activity ? activity.told(v.person) : null, shabbat: opts.shabbat?.().status() ?? null }
           : { paired: false });
+        // Photos: the phone's Shortcut uploads with a personal key (no cookie); the app uses the cookie.
+        if (opts.photos && p.startsWith('/api/photos') && await opts.photos.handle(req, res, p, url, v, send, family.people)) return;
         if (!v) return send(res, 401, { ok: false, error: 'המכשיר הזה עוד לא צורף לבית' });
 
         if (p === '/api/events') {
@@ -290,6 +293,7 @@ export function startServer(opts: { host: string; port: number; appDir: string; 
   // keep SSE connections alive through proxies/sleepy browsers
   setInterval(() => { for (const c of clients.keys()) c.write(': ping\n\n'); }, 25000).unref();
 
+  server.requestTimeout = 60 * 60_000;   // a long video upload from a phone
   server.listen(opts.port, opts.host);
   return { server, broadcast, online };
 }

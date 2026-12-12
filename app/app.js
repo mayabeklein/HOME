@@ -54,9 +54,10 @@ const PI = {
   system: '<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v2M15 2v2M9 20v2M15 20v2M2 9h2M2 15h2M20 9h2M20 15h2"/>',
   shield: '<path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/>',
   save: '<path d="M5 3h11l3 3v15H5zM8 3v5h7V3M8 14h8v7H8z"/>',
+  photos: '<rect x="3" y="5" width="18" height="15" rx="2"/><circle cx="12" cy="12.5" r="3.5"/><path d="M8 5l1.5-2h5L16 5"/>',
 };
 const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${PI[n] || PI.light}</svg>`;
-const TITLES = { spaces: ['מרחבים', 'כל מה שיש בחדר במקום אחד: אור, תריסים, אקלים'], media: ['מדיה', ''], admin: ['ניהול', 'בני הבית, המשתמשים והמערכת — במקום אחד'], auto: ['אוטומציות ושבת', 'מה הבית עושה לבד, לפי השעון והשמש'], net: ['מערכת ומכשירים', ''], log: ['יומן הבית', 'מי הפעיל מה ומתי'], setup: ['בני הבית והרשאות', ''], house: ['מבנה הבית', 'קומות, חדרים ומה שייך לכל חדר. מה שרשום כאן הוא מקור האמת'], moments: ['בניית רגעים', 'כפתור אחד שעושה כמה דברים יחד. מה שנשמר כאן מופיע אצל כולם'] };
+const TITLES = { spaces: ['מרחבים', 'כל מה שיש בחדר במקום אחד: אור, תריסים, אקלים'], media: ['מדיה', ''], photos: ['תמונות המשפחה', 'כל התמונות שלנו, שמורות אצלנו בבית'], admin: ['ניהול', 'בני הבית, המשתמשים והמערכת — במקום אחד'], auto: ['אוטומציות ושבת', 'מה הבית עושה לבד, לפי השעון והשמש'], net: ['מערכת ומכשירים', ''], log: ['יומן הבית', 'מי הפעיל מה ומתי'], setup: ['בני הבית והרשאות', ''], house: ['מבנה הבית', 'קומות, חדרים ומה שייך לכל חדר. מה שרשום כאן הוא מקור האמת'], moments: ['בניית רגעים', 'כפתור אחד שעושה כמה דברים יחד. מה שנשמר כאן מופיע אצל כולם'] };
 $('tabs').innerHTML = [['home', 'הבית'], ['spaces', 'מרחבים'], null, ['media', 'מדיה'], ['admin', 'ניהול']]
   .map(n => n ? `<button type="button" data-tab="${n[0]}">${ic(n[0])}<span>${n[1]}</span></button>` : `<button type="button" class="askbtn" id="ask" aria-label="פקודה מהירה">${ic('search')}</button>`).join('');
 const ADMIN_SUB = ['admin', 'setup', 'net', 'log', 'auto', 'house', 'moments'];
@@ -74,6 +75,7 @@ function showTab(t) {
   if (t === 'net') { loadHosts(); loadAssets(); }
   if (t === 'setup') loadFamily();
   if (t === 'auto') loadAuto();
+  if (t === 'photos') loadPhotos(true);
   if (t === 'house') loadHouse();
   if (t === 'moments') { momEdit = null; loadMoments(); }
   if (t === 'admin') { if (!FAM) loadFamily(); renderAdmin(); }
@@ -388,6 +390,7 @@ function renderSheet() {
   } else if (SHEET.type === 'me') {
     const p = ME.person;
     el.innerHTML = head(p ? esc(p.name) : 'מחשב הבית', ME.admin ? 'ניהול הבית' : '')
+      + `<button type="button" class="srow go" data-go="photos">${ic('photos')}<div class="rn"><b>תמונות המשפחה</b><span>כל התמונות שלנו, שמורות אצלנו בבית</span></div></button>`
       + (ME.admin
         ? `<button type="button" class="srow go" data-go="admin">${ic('admin')}<div class="rn"><b>מרכז הניהול</b><span>בני הבית, המשתמשים, המערכת, אוטומציות ויומן</span></div></button>`
         : '<div class="sec">מראה</div>' + lookPick() + '<p class="none">כוכב בראש כל מרחב מוסיף אותו ל"מרחבים שלי" במסך הבית.</p>'
@@ -624,6 +627,153 @@ $('house').addEventListener('submit', async e => {
   else if (fm.dataset.hrename && name !== fm.dataset.hrename && await housePost('rename', { space: fm.dataset.hrename, name })) { houseOpen = name; render(); }
 });
 
+// ---------- family photos: our own library on the home drive (no third-party app) ----------
+let PH = { items: [], more: false, album: '', st: null, otd: [], view: -1, key: '', busy: false };
+async function loadPhotos(reset) {
+  if (PH.busy) return;
+  PH.busy = true;
+  try {
+    const before = !reset && PH.items.length ? PH.items[PH.items.length - 1].taken : '';
+    const [st, list, otd] = await Promise.all([
+      reset ? fetch('/api/photos/status').then(r => r.json()) : Promise.resolve(PH.st),
+      fetch(`/api/photos?limit=60&album=${PH.album}${before ? '&before=' + encodeURIComponent(before) : ''}`).then(r => r.json()),
+      reset ? fetch('/api/photos/onthisday').then(r => r.json()).catch(() => ({ items: [] })) : Promise.resolve({ items: PH.otd }),
+    ]);
+    PH.st = st;
+    if (list.ok === false) { PH.err = list.error || 'לא ניתן לטעון תמונות'; }
+    else { PH.err = ''; const got = list.items || []; PH.items = reset ? got : PH.items.concat(got); PH.more = got.length === 60; }
+    PH.otd = otd.items || [];
+  } catch { PH.err = 'אין חיבור לשרת הבית'; }
+  PH.busy = false;
+  renderPhotos();
+}
+const phThumb = p => `/api/photos/thumb/${p.id}`;
+const phDay = ts => { const d = new Date(ts); return isNaN(d) ? '' : d.toLocaleDateString('he-IL', { day: 'numeric', month: 'long', year: 'numeric' }); };
+function phTile(p, i, list) {
+  const img = `<img loading="lazy" alt="" src="${phThumb(p)}" onerror="this.onerror=null;${p.kind === 'video' ? "this.remove()" : `this.src='/api/photos/file/${p.id}'`}">`;
+  return `<button type="button" class="ph" data-ph="${i}" data-list="${list}">${p.kind === 'video' ? `<i class="phv">▶</i>` : ''}${img}</button>`;
+}
+function renderPhotos() {
+  const el = $('photos');
+  if (!el) return;
+  const st = PH.st || {};
+  const gb = b => (b / 1e9).toFixed(b > 1e10 ? 0 : 1);
+  const head = !st.ready
+    ? `<div class="card"><div class="h">${ic('photos')}הכונן של התמונות עוד לא מחובר</div><div class="meta">ברגע שהכונן יחובר לשרת הבית, התמונות יישמרו עליו.</div></div>`
+    : `<div class="phhead"><div><b>${(st.count ?? 0).toLocaleString('he-IL')}</b> תמונות וסרטונים<span> · נשארו ${gb(st.free || 0)} ג"ב פנויים</span></div>
+       <button type="button" class="pbtn solid" data-phup>העלאה מהמכשיר</button></div>`;
+  const albums = `<div class="chips">${[['', 'הכול'], ['mine', 'שלי'], ['family', 'משותף למשפחה']].map(a => `<button type="button" class="chip${PH.album === a[0] ? ' lit' : ''}" data-phalb="${a[0]}">${a[1]}</button>`).join('')}</div>`;
+  const otd = PH.otd.length ? `<h2>היום, בשנים קודמות</h2><div class="phgrid">${PH.otd.slice(0, 12).map((p, i) => phTile(p, i, 'otd')).join('')}</div>` : '';
+  let grid = '', lastDay = '';
+  PH.items.forEach((p, i) => {
+    const d = phDay(p.taken);
+    if (d !== lastDay) { grid += (lastDay ? '</div>' : '') + `<div class="phday">${d}</div><div class="phgrid">`; lastDay = d; }
+    grid += phTile(p, i, 'all');
+  });
+  if (lastDay) grid += '</div>';
+  const empty = !PH.items.length && !PH.err ? `<p class="none">${PH.album === 'mine' ? 'עוד לא העלית תמונות.' : 'עוד אין כאן תמונות.'} אפשר להעלות מהכפתור למעלה, או לחבר את הקיצור באייפון שיגבה לבד.</p>` : '';
+  const key = ME.person ? `<h2>גיבוי אוטומטי מהאייפון</h2><div class="card setup"><div class="meta">קיצור (Shortcut) באייפון שולח לבד כל תמונה חדשה לשרת הבית. לשם כך צריך מפתח אישי, פעם אחת.</div>
+    ${PH.key ? `<div class="meta">המפתח שלך (מופיע רק עכשיו, להעתיק לקיצור):</div><div class="phkey" dir="ltr">${esc(PH.key)}</div>` : ''}
+    <div class="rowbtns"><button type="button" class="pbtn" data-phkey>${st.hasKey ? 'מפתח חדש (הישן יפסיק לעבוד)' : 'יצירת מפתח לקיצור'}</button></div>
+    ${st.mine?.last ? `<div class="meta small">גיבוי אחרון מהטלפון שלך: ${ago(st.mine.last)}</div>` : ''}</div>` : '';
+  el.innerHTML = head + albums + (PH.err ? `<p class="none">${esc(PH.err)}</p>` : '') + otd + grid + empty
+    + (PH.more ? `<div class="rowbtns"><button type="button" class="pbtn" data-phmore>עוד תמונות</button></div>` : '') + key;
+}
+function phOpen(list, i) {
+  const arr = list === 'otd' ? PH.otd : PH.items, p = arr[i];
+  if (!p) return;
+  PH.view = { list, i };
+  let v = $('phview');
+  if (!v) { v = document.createElement('div'); v.id = 'phview'; document.body.appendChild(v); }
+  const mine = ME.admin || (ME.person && p.person === ME.person.id);
+  const media = p.kind === 'video' ? `<video src="/api/photos/file/${p.id}" controls playsinline autoplay></video>` : `<img src="/api/photos/file/${p.id}" alt="">`;
+  v.innerHTML = `<div class="phbar"><button type="button" class="pbtn" data-phclose>סגירה</button><span>${phDay(p.taken)}</span>
+    ${mine ? `<button type="button" class="pbtn" data-phshare="${p.shared ? 0 : 1}">${p.shared ? 'להסתיר מהמשפחה' : 'לשתף עם המשפחה'}</button><button type="button" class="pbtn" data-phtrash>להעביר לסל</button>` : ''}</div>
+    <div class="phmedia">${media}</div>
+    <button type="button" class="phnav prev" data-phstep="-1" aria-label="הקודמת"${i > 0 ? '' : ' hidden'}>›</button>
+    <button type="button" class="phnav next" data-phstep="1" aria-label="הבאה"${i < arr.length - 1 ? '' : ' hidden'}>‹</button>`;
+  v.hidden = false;
+}
+function phClose() { const v = $('phview'); if (v) { v.hidden = true; v.innerHTML = ''; } PH.view = -1; }
+async function phPost(path, body) {
+  try {
+    const r = await (await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
+    if (!r.ok) { toast(r.error || 'הפעולה לא הצליחה'); return null; }
+    return r;
+  } catch { toast('אין חיבור לשרת הבית'); return null; }
+}
+document.addEventListener('click', async e => {
+  const t = e.target;
+  if (!t.closest('#phview')) return;
+  if (t.closest('[data-phclose]')) return phClose();
+  const st = t.closest('[data-phstep]');
+  if (st) return phOpen(PH.view.list, PH.view.i + +st.dataset.phstep);
+  const arr = PH.view.list === 'otd' ? PH.otd : PH.items, p = arr[PH.view.i];
+  const sh = t.closest('[data-phshare]');
+  if (sh && p && await phPost('/api/photos/share', { id: p.id, shared: sh.dataset.phshare === '1' })) {
+    p.shared = sh.dataset.phshare === '1'; toast(p.shared ? 'משותף עם המשפחה' : 'רק אצלך', true); phOpen(PH.view.list, PH.view.i);
+  }
+  if (t.closest('[data-phtrash]') && p && confirm('להעביר את התמונה לסל? היא לא תימחק מהכונן.') && await phPost('/api/photos/trash', { id: p.id })) {
+    arr.splice(PH.view.i, 1); phClose(); renderPhotos(); toast('הועבר לסל', true);
+  }
+});
+document.addEventListener('keydown', e => {
+  if (PH.view === -1) return;
+  if (e.key === 'Escape') phClose();
+  else if (e.key === 'ArrowLeft') phOpen(PH.view.list, PH.view.i + 1);
+  else if (e.key === 'ArrowRight') phOpen(PH.view.list, PH.view.i - 1);
+});
+$('photos').addEventListener('click', async e => {
+  const t = e.target, tile = t.closest('[data-ph]'), alb = t.closest('[data-phalb]');
+  if (tile) phOpen(tile.dataset.list, +tile.dataset.ph);
+  else if (alb) { PH.album = alb.dataset.phalb; loadPhotos(true); }
+  else if (t.closest('[data-phmore]')) loadPhotos(false);
+  else if (t.closest('[data-phup]')) $('ph-in').click();
+  else if (t.closest('[data-phkey]')) {
+    if (PH.st?.hasKey && !confirm('ליצור מפתח חדש? הקיצור הישן יפסיק לגבות עד שיוכנס המפתח החדש.')) return;
+    const r = await phPost('/api/photos/mykey', {});
+    if (r) { PH.key = r.key; PH.st.hasKey = true; renderPhotos(); }
+  }
+});
+// a small JPEG preview made here on the device, so the server needs no image tools
+function phMakeThumb(file) {
+  return new Promise(res => {
+    const url = URL.createObjectURL(file), done = b => { URL.revokeObjectURL(url); res(b); };
+    const draw = (src, w, h) => {
+      const s = Math.min(1, 400 / Math.max(w, h)), c = document.createElement('canvas');
+      c.width = Math.round(w * s); c.height = Math.round(h * s);
+      try { c.getContext('2d').drawImage(src, 0, 0, c.width, c.height); c.toBlob(done, 'image/jpeg', 0.8); } catch { done(null); }
+    };
+    if (file.type.startsWith('video/')) {
+      const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = url;
+      v.onloadeddata = () => { v.currentTime = Math.min(1, (v.duration || 2) / 2); };
+      v.onseeked = () => draw(v, v.videoWidth, v.videoHeight);
+      v.onerror = () => done(null); setTimeout(() => done(null), 15000);
+    } else {
+      const i = new Image(); i.onload = () => draw(i, i.naturalWidth, i.naturalHeight); i.onerror = () => done(null); i.src = url;
+    }
+  });
+}
+$('ph-in').addEventListener('change', async e => {
+  const files = [...e.target.files];
+  e.target.value = '';
+  let ok = 0, dup = 0;
+  for (const [n, f] of files.entries()) {
+    toast(`מעלה ${n + 1} מתוך ${files.length}…`, true);
+    try {
+      const r = await (await fetch('/api/photos/upload' + (PH.album === 'family' ? '?shared=1' : ''), { method: 'POST', body: f, headers: {
+        'content-type': f.type || 'application/octet-stream', 'x-file-name': encodeURIComponent(f.name), 'x-taken': new Date(f.lastModified || Date.now()).toISOString() } })).json();
+      if (!r.ok) { toast(r.error || 'ההעלאה נכשלה'); break; }
+      if (r.dup) { dup++; continue; }
+      ok++;
+      const th = await phMakeThumb(f);
+      if (th) await fetch(`/api/photos/thumb/${r.id}`, { method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: th }).catch(() => {});
+    } catch { toast('אין חיבור לשרת הבית'); break; }
+  }
+  if (ok || dup) toast(`${ok ? `נשמרו ${ok}` : ''}${ok && dup ? ', ' : ''}${dup ? `${dup} כבר היו שמורות` : ''}`, true);
+  loadPhotos(true);
+});
+
 // ---------- moment builder (parents): a name, an icon, and what happens when it is pressed ----------
 const MACT = { on: 'הדלקה', off: 'כיבוי', open: 'פתיחה', close: 'סגירה' };
 const MICON = { moon: 'ירח', bed: 'מיטה', door: 'דלת', blind: 'תריס', ac: 'מזגן', light: 'נורה', sun: 'שמש', sofa: 'ספה', film: 'סרט', glass: 'כוס', star: 'כוכב', boiler: 'דוד', fan: 'מאוורר', bell: 'פעמון', power: 'הפעלה' };
@@ -778,7 +928,7 @@ function render() {
     if (!ME.paired) return;
     $('sub').textContent = S.connected ? `מעודכן · ${new Date().toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })}` : 'אין חיבור לשרת הבית · מנסה שוב…';
     $('live').classList.toggle('off', !S.connected);
-    ({ home: renderHome, spaces: renderSpaces, media: renderMedia, net: renderNet, log: renderLog, setup: renderSetup, admin: renderAdmin, house: renderHouse, moments: renderMoments, auto: () => {} }[tab] || renderHome)();
+    ({ home: renderHome, spaces: renderSpaces, media: renderMedia, net: renderNet, log: renderLog, setup: renderSetup, admin: renderAdmin, house: renderHouse, moments: renderMoments, photos: () => {}, auto: () => {} }[tab] || renderHome)();
     renderChrome();
   });
 }
@@ -1532,7 +1682,7 @@ $('auto').addEventListener('submit', async e => {
 async function start() {
   await loadMe();
   setInterval(loadMe, 60000);      // keeps the Shabbat notice and the person's rights up to date
-  showTab(['home', 'spaces', 'media', ...ADMIN_SUB].includes(tab) ? tab : 'home');
+  showTab(['home', 'spaces', 'media', 'photos', ...ADMIN_SUB].includes(tab) ? tab : 'home');
   if (ME.paired) connect();
 }
 start();
