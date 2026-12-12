@@ -50,7 +50,9 @@ export function startServer(opts: { host: string; port: number; appDir: string; 
 
   // `as` lets a parent on the hub PC preview the house exactly as one family member sees it.
   const viewer = (req: IncomingMessage, as?: string | null): Viewer | null => {
-    const local = isLoopback(req.socket.remoteAddress);
+    // The HTTPS front door (Caddy) runs on this same machine, so its requests also come from 127.0.0.1.
+    // It always adds X-Forwarded-For: such a request is a phone, never the hub's own screen.
+    const local = isLoopback(req.socket.remoteAddress) && !req.headers['x-forwarded-for'];
     if (local) {
       const p = as ? family.get(as) : undefined;
       return p ? { admin: p.role === 'admin', local, person: p } : { admin: true, local, person: null };
