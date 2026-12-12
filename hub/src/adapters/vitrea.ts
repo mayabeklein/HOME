@@ -203,20 +203,23 @@ export class VitreaAdapter implements Adapter {
     }
     this.adminIndex.clear();
     const clean = (s: string) => (s ?? '').replace(/\s+/g, ' ').trim();
-    let skipped = 0;
+    const skipped: string[] = [];   // "node:reason", so the log says which switch to look at
     for (const [id, ks] of byNode) {
       const node = this.map.nodes.find(n => n.id === id);
       // A node is followed only when the controller and the map agree on it, key by key: a wrong match would show one lamp's state on another.
       if (!node && !ks.some(k => usableKey({ cls: 255, category: k.category, name: k.name }))) continue;   // a switch with factory key names only: nothing to show
-      if (!node || node.keys.length !== ks.length || node.keys.some((k, i) => clean(k.name) !== clean(ks[i].name))) { skipped++; continue; }
+      if (!node) { skipped.push(`${id}:חדש`); continue; }
+      if (node.keys.length !== ks.length) { skipped.push(`${id}:${node.keys.length}→${ks.length} מקשים`); continue; }
+      const diff = node.keys.findIndex((k, i) => clean(k.name) !== clean(ks[i].name));
+      if (diff >= 0) { skipped.push(`${id}.${diff}:"${clean(node.keys[diff].name)}"→"${clean(ks[diff].name)}"`); continue; }
       // A switch that was replaced on the wall: the names stay on the old node, the live keys are on the new one (same model, same slots).
       const now = this.d.replaced?.[String(id)];
-      if (now !== undefined && !ks.every(k => keys.some(x => x.node === now && x.akey === k.akey))) { skipped++; continue; }
+      if (now !== undefined && !ks.every(k => keys.some(x => x.node === now && x.akey === k.akey))) { skipped.push(`${id}:הוחלף`); continue; }
       ks.forEach((k, i) => this.adminIndex.set(`${now ?? id}:${k.akey}`, { node: id, key: i }));
     }
-    const told = `${this.adminIndex.size}/${skipped}`;
+    const told = `${this.adminIndex.size}/${skipped.join(',')}`;
     const fresh = told !== this.toldLayout; this.toldLayout = told;
-    if (fresh) ctx.log(skipped ? 'warn' : 'info', 'vitrea', `ערוץ הניהול: ${this.adminIndex.size} מקשים במעקב${skipped ? ` · ${skipped} מתגים לא תואמים למפה ולא מוצגים` : ''}`);
+    if (fresh) ctx.log(skipped.length ? 'warn' : 'info', 'vitrea', `ערוץ הניהול: ${this.adminIndex.size} מקשים במעקב${skipped.length ? ` · ${skipped.length} מתגים לא תואמים למפה ולא מוצגים (${skipped.join(' · ')})` : ''}`);
   }
 
   adminStatus(s: AdminStatus): void {
