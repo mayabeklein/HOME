@@ -9,3 +9,15 @@ kleinfamly.duckdns.org {
 	}
 	reverse_proxy 127.0.0.1:8787
 }
+
+# Family photos (Immich) - same name and certificate, port 2284.
+# Open only to the home network and the WireGuard tunnel (see nftables.conf).
+kleinfamly.duckdns.org:2284 {
+	tls {
+		dns duckdns {env.DUCKDNS_TOKEN}
+	}
+	request_body {
+		max_size 50GB
+	}
+	reverse_proxy 127.0.0.1:2283
+}

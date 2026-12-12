@@ -20,3 +20,6 @@ config/*pass*.txt
 *.pause
 .claude/settings.local.json
 Thumbs.db
+
+# photo service runtime settings (database password)
+ops/photos/.env
