@@ -1,6 +1,6 @@
 // Home hub - entry point.  Run:  node hub/src/main.ts
 // Reads config/home.json and config/secrets.local.json (local only, never committed).
-import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync } from 'node:fs';
+import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync, unlinkSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { State } from './core/state.ts';
@@ -356,8 +356,8 @@ const MOMENT = 'moment:';
 const momentNamed = (name: string) => spacesFor(() => true).moments.find(m => m.name === name);
 const GROUP = 'group:';
 const groupNamed = (name: string) => spacesFor(() => true).groups.find(g => g.name === name);
-// On Shabbat and festivals the timetable keeps going, but the Shabbat clock wins: an item that the Shabbat clock's
-// programme handles is left to it alone, and the timetable skips it for the whole stretch.
+// On Shabbat and festivals the weekday timetable rests altogether (Schedules' paused, decided 12.12.2026). This guard
+// stays as a second line: an item the Shabbat clock's programme handles is never touched by the timetable then.
 const shabbatHolds = (): Set<string> => shabbat.active() ? new Set(shabbat.s.steps.map(st => st.entity)) : new Set();
 const runOne = async (entity: string, action: string, value: number | undefined, who: string, held: Set<string>) => {
   if (held.has(entity)) { ctx.log('info', 'schedule', `${who} · ${labels.name(entity, entity)} דולג: שעון השבת קובע עבורו`); return { ok: true }; }
@@ -408,11 +408,26 @@ const schedules = new Schedules(dataDir, place, {
     ...sp.groups.map(g => ({ id: GROUP + g.name, name: `${g.name} (${g.ids.length})`, room: 'קבוצות', kind: g.kind, members: g.ids })),
     ...sp.moments.map(m => ({ id: MOMENT + m.name, name: labels.moment(m.name), room: 'רגעים', kind: 'moment' }))]; },
   run: runScheduled, runMany,
+  paused: () => !!shabbat.active(),     // on Shabbat and festivals the weekday timetable rests (decided 12.12.2026)
   isOn: id => { const st = state.entities.get(id)?.state as Record<string, unknown> | undefined; return st ? (id.startsWith('vitrea.') ? !!st.on : st.power === 'on') : undefined; },
   log: (level, msg) => ctx.log(level as 'info' | 'warn' | 'error', 'schedule', msg),
 });
 schedules.start();
 shabbat.start();
+// The server's own automatic updates must not restart the hub on Shabbat or a festival (on 2026-12-12 one did, at
+// 06:39 on Saturday). From 24 hours before a stretch until it ends the hub keeps a flag file, and the server's update
+// job (systemd ExecCondition on apt-daily-upgrade.service) does not run while it is there. See docs/decisions.md.
+const UPGRADE_HOLD = join(dataDir, 'upgrade-hold');
+const holdUpgrades = () => {
+  const w = shabbat.next();
+  const hold = !!w && w.start.getTime() - Date.now() < 24 * 3600_000;
+  try {
+    if (hold && !existsSync(UPGRADE_HOLD)) writeFileSync(UPGRADE_HOLD, `עד ${w!.end.toISOString()}\n`);
+    else if (!hold && existsSync(UPGRADE_HOLD)) unlinkSync(UPGRADE_HOLD);
+  } catch (e) { ctx.log('warn', 'hub', `קובץ עצירת העדכונים: ${e instanceof Error ? e.message : e}`); }
+};
+holdUpgrades();
+setInterval(holdUpgrades, 5 * 60_000);
 
 for (const a of adapters) {
   try { a.start(ctx); } catch (e) { ctx.log('error', a.name, `failed to start: ${e instanceof Error ? e.message : e}`); }

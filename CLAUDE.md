@@ -38,6 +38,8 @@ Use Git's ssh (`C:\Program Files\Git\usr\bin\ssh.exe`). Windows' own `OpenSSH\ss
    The `server` remote is the server's git repo.
 2. On the server: `cd ~/HomeHub && git pull --ff-only && sudo systemctl restart klein-hub`.
 3. Check: `systemctl is-active klein-hub` and the log above.
+4. **No restart near Shabbat.** Never restart the hub in the two hours before Shabbat or a festival starts, nor
+   during one. A docs-only change needs no restart and may ship anytime. See `GET /api/shabbat` for the times.
 
 ## The app on this PC with full management
 The hub fully trusts only requests made on the server itself. The desktop and Start-menu icon **KLEIN** runs
@@ -78,6 +80,8 @@ the family screen, go to the person's card and press "חיבור אייפון ח
   - Never send any of these: reset-controller, network scans, undocumented commands, or scenario status 0 or 2.
   - Change node registration only after the user decides to.
   - Never contact the Vitrea vendor or installer.
+  - Every command to a panel goes through its per-panel queue: one at a time, 400 ms apart, read back, and sent again
+    up to 3 times if it did not take (lights and switches; shutters are not re-sent). Keep it for every new path.
 - **No device control from scripts.** Never turn real devices on or off from a script.
 - **RTI** is unplugged on purpose; it is not a problem to report.
 - **Data.**

@@ -146,7 +146,23 @@ export class Schedules {
   }
 
   async tick(now = new Date()): Promise<void> {
-    if (this.deps.paused?.()) { this.onSince.clear(); this.offDone.clear(); return; }
+    if (this.deps.paused?.()) {
+      // Shabbat and festivals: the Shabbat clock alone runs the house (decided 12.12.2026). A weekday item that falls
+      // due now is marked done for today, so it is neither carried out late after Shabbat nor reported as missed.
+      this.onSince.clear(); this.offDone.clear();
+      const today = dayKey(now);
+      let changed = false;
+      for (const r of this.rules) {
+        if (!r.enabled || r.trigger === 'after-on') continue;
+        for (const [t, key] of [[this.due(r, now), 'last'], [this.dueEnd(r, now), 'lastEnd']] as [Date | null, 'last' | 'lastEnd'][]) {
+          if (!t || r[key] === today || now.getTime() < t.getTime()) continue;
+          r[key] = today; changed = true;
+          this.deps.log('info', `התזמון "${r.name}" דולג: שבת או חג`);
+        }
+      }
+      if (changed) this.save();
+      return;
+    }
     for (const r of this.rules) {
       if (!r.enabled) continue;
       if (r.trigger === 'after-on') {

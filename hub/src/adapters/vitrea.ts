@@ -258,7 +258,8 @@ export class VitreaAdapter implements Adapter {
     if (!where) return { ok: false, error: 'המתג הזה לא במעקב' };
     if (this.noLink.has(entity)) return { ok: false, error: 'לבקר אין קשר עם המתג הזה' };
     const v = Math.max(0, Math.min(100, Math.round(Number(value ?? 0))));
-    const send = (on: boolean, ratio = 0, timer = 0) => this.reader!.setKey(where[0], where[1], on, ratio, timer);
+    // Blinds are spaced like everything else but not re-sent: their read-back shows motion, not a final on/off.
+    const send = (on: boolean, ratio = 0, timer = 0) => this.reader!.setKey(where[0], where[1], on, ratio, timer, cat.kind !== 'blind');
     if (cat.kind === 'blind') {
       if (action === 'open') return send(true, 100);
       if (action === 'close') return send(true, 0);
@@ -607,12 +608,35 @@ export class VitreaAdapter implements Adapter {
       else if (action === 'level' && cat.dimmable) { if (v === 0) status = OFF; else { status = ON; ratio = v; } }
       else return { ok: false, error: 'פעולה לא מוכרת' };
     }
-    const r = await c.request(OP.SET_KEY, [node, key + 1, status, ratio, (timer >> 8) & 0xff, timer & 0xff], 3000, true);
-    if (!check(r, OP.SET_KEY)) return { ok: false, error: `הבקר דחה (קוד ${r.data[0]})` };
-    // read back the key so the app shows the real result even if no push arrives
-    setTimeout(() => void c.request(OP.KEY_STATUS, [node, key + 1]).then(s => { if (s.op === OP.KEY_STATUS && s.data.length >= 4) this.setKey(s.data[0], s.data[1] - 1, s.data[2], s.data[3]); }).catch(() => {}), 400);
-    return { ok: true };
+    // Same standing rule as the admin channel (see VtuReader.setKey): one command per switch at a time,
+    // read back, and an on/off that did not take is sent again (up to 2 more times).
+    const id = `${node}.${key}`, mine = ++this.appSeq, verify = cat.kind !== 'blind', name = this.info(node, key).k?.name ?? id;
+    this.appLatest.set(id, mine);
+    let answer!: (r: { ok: boolean; error?: string }) => void;
+    const first = new Promise<{ ok: boolean; error?: string }>(r => { answer = r; });
+    const job = async () => {
+      for (let attempt = 0; attempt <= 2; attempt++) {
+        if (attempt > 0 && this.appLatest.get(id) !== mine) return;
+        const r = await c.request(OP.SET_KEY, [node, key + 1, status, ratio, (timer >> 8) & 0xff, timer & 0xff], 3000, true);
+        if (!attempt) answer(check(r, OP.SET_KEY) ? { ok: true } : { ok: false, error: `הבקר דחה (קוד ${r.data[0]})` });
+        if (!check(r, OP.SET_KEY)) return;
+        await sleep(700);
+        const s = await c.request(OP.KEY_STATUS, [node, key + 1]).catch(() => null);
+        if (!s || s.op !== OP.KEY_STATUS || s.data.length < 4) return;
+        this.setKey(s.data[0], s.data[1] - 1, s.data[2], s.data[3]);
+        if (!verify || (s.data[2] === ON) === (status === ON)) { if (attempt) this.ctx!.log('info', 'vitrea', `${name}: נקלט בניסיון ${attempt + 1}`); return; }
+        this.ctx!.log('warn', 'vitrea', attempt < 2 ? `${name}: לא נקלט - שולח שוב` : `${name}: לא נקלט גם אחרי 3 ניסיונות`);
+      }
+    };
+    const prev = this.appChain.get(node) ?? Promise.resolve();
+    const next = prev.then(job).catch(e => answer({ ok: false, error: errMsg(e) })).then(() => sleep(400));
+    this.appChain.set(node, next);
+    void next.then(() => { if (this.appChain.get(node) === next) this.appChain.delete(node); });
+    return first;
   }
+  appChain = new Map<number, Promise<unknown>>();
+  appLatest = new Map<string, number>();
+  appSeq = 0;
 
   stop(): void {
     this.stopped = true;

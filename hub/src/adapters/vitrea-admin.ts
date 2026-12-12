@@ -109,15 +109,47 @@ export class VtuReader {
   start(): void { void this.loop(); }
   stop(): void { this.stopped = true; this.client?.sock.destroy(); }
 
-  // Switches one key on or off (status letter 'O' / 'F'), then reads it back. Only from the adapter's command().
-  async setKey(node: number, akey: number, on: boolean, ratio = 0, timer = 0): Promise<{ ok: boolean; error?: string }> {
-    const c = this.client;
-    if (!c || c.closed || !this.keys.some(k => k.used && k.node === node && k.akey === akey)) return { ok: false, error: 'הבקר לא מחובר כרגע' };
-    const r = await c.request(OP.SET_KEY, [node & 0xff, akey & 0xff, on ? 0x4f : 0x46, ratio & 0xff, (timer >> 8) & 0xff, timer & 0xff], 4000, true);
-    if (!r) return { ok: false, error: 'הבקר לא ענה' };
-    if (!isAck(r)) return { ok: false, error: `הבקר דחה את הפקודה (קוד ${r.data[0]})` };
-    setTimeout(() => void c.request(OP.KEY_STATUS, [node, akey], 3000).then(s => { const p = s?.op === OP.KEY_STATUS ? parseStatus(s.data) : null; if (p) this.ev.onStatus(p); }).catch(() => {}), 500);
-    return { ok: true };
+  // Standing rule for every panel and every kind of schedule (Shabbat or not), decided 12.12.2026:
+  // commands to the same switch (node) go one after the other with a gap, each one is read back,
+  // and an on/off that did not take is sent again (up to 2 more times). Two ONs to one panel in the
+  // same second lost one of them on Friday 11.12.2026.
+  nodeChain = new Map<number, Promise<unknown>>();
+  latest = new Map<string, number>();   // newest command per key: an older one is never re-sent over it
+  seq = 0;
+
+  // Switches one key on or off (status letter 'O' / 'F'). Only from the adapter's command().
+  // Resolves with the controller's first answer; the read-back and any re-send carry on in the node's queue.
+  setKey(node: number, akey: number, on: boolean, ratio = 0, timer = 0, verify = true): Promise<{ ok: boolean; error?: string }> {
+    const k = this.keys.find(x => x.used && x.node === node && x.akey === akey);
+    if (!this.client || this.client.closed || !k) return Promise.resolve({ ok: false, error: 'הבקר לא מחובר כרגע' });
+    const id = `${node}.${akey}`, mine = ++this.seq;
+    this.latest.set(id, mine);
+    const name = k.name || id;
+    let answer!: (r: { ok: boolean; error?: string }) => void;
+    const first = new Promise<{ ok: boolean; error?: string }>(r => { answer = r; });
+    const job = async () => {
+      for (let attempt = 0; attempt <= 2; attempt++) {
+        if (attempt > 0 && this.latest.get(id) !== mine) return;          // a newer command for this key took over
+        const c = this.client;
+        if (!c || c.closed) { if (!attempt) answer({ ok: false, error: 'הבקר לא מחובר כרגע' }); return; }
+        const r = await c.request(OP.SET_KEY, [node & 0xff, akey & 0xff, on ? 0x4f : 0x46, ratio & 0xff, (timer >> 8) & 0xff, timer & 0xff], 4000, true);
+        if (!attempt) answer(!r ? { ok: false, error: 'הבקר לא ענה' } : isAck(r) ? { ok: true } : { ok: false, error: `הבקר דחה את הפקודה (קוד ${r.data[0]})` });
+        if (!r || !isAck(r)) { if (attempt) this.ev.log('warn', `${name}: שליחה חוזרת נכשלה`); return; }
+        await sleep(700);
+        const s = await c.request(OP.KEY_STATUS, [node, akey], 3000).catch(() => null);
+        const p = s?.op === OP.KEY_STATUS ? parseStatus(s.data) : null;
+        if (p) this.ev.onStatus(p);
+        if (!verify || !p || p.quality === NO_LINK) return;
+        if ((p.status === 0x4f) === on) { if (attempt) this.ev.log('info', `${name}: נקלט בניסיון ${attempt + 1}`); return; }
+        if (attempt < 2) this.ev.log('warn', `${name}: לא נקלט (${on ? 'הדלקה' : 'כיבוי'}) - שולח שוב`);
+        else this.ev.log('warn', `${name}: לא נקלט גם אחרי 3 ניסיונות (${on ? 'הדלקה' : 'כיבוי'})`);
+      }
+    };
+    const prev = this.nodeChain.get(node) ?? Promise.resolve();
+    const next = prev.then(job).catch(() => answer({ ok: false, error: 'שגיאה בשליחה לבקר' })).then(() => sleep(400));
+    this.nodeChain.set(node, next);
+    void next.then(() => { if (this.nodeChain.get(node) === next) this.nodeChain.delete(node); });
+    return first;
   }
 
   async loop(): Promise<void> {
@@ -186,8 +218,11 @@ export class VtuReader {
     const keys: AdminKey[] = [];
     for (const node of nl.data.subarray(1, 1 + nl.data[0])) {
       for (let k = 0; k < MAX_KEYS; k++) {
-        const r = await c.request(OP.KEY, [node, k]);                 // [node, key, class, category, room, 7 bytes, nameLen, name]
+        let r = await c.request(OP.KEY, [node, k]);                   // [node, key, class, category, room, 7 bytes, nameLen, name]
+        // A refusal on the very first key is usually a busy controller, not an empty switch: ask again twice.
+        for (let t = 0; k === 0 && r && r.op !== OP.KEY && t < 2; t++) { await sleep(400); r = await c.request(OP.KEY, [node, k]); }
         if (!r) return null;
+        if (k === 0 && r.op !== OP.KEY) this.ev.log('warn', `ערוץ הניהול: מתג ${node} לא החזיר מקשים`);
         if (r.op !== OP.KEY) break;                                   // ERROR = past the last key of this node
         const d = r.data;
         keys.push({ node, akey: k, used: d[2] === 255, category: d[3] ?? 0, room: d[4] ?? 0, name: name(d, 12) });
