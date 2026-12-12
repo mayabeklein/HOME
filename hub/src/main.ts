@@ -27,6 +27,7 @@ import { Shabbat } from './core/shabbat.ts';
 import { Labels } from './core/labels.ts';
 import { Today } from './core/today.ts';
 import { Photos } from './core/photos.ts';
+import { Push } from './core/push.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const configDir = process.env.HOME_CONFIG ?? join(root, 'config');
@@ -202,6 +203,8 @@ const activity = new Activity(dataDir, db, { online: id => onlineFn(id), warn: m
 // The family photo library: files on the photos drive, index in home.db. Built here, no outside app.
 const photos = new Photos(dataDir, db.db, process.env.HOME_PHOTOS ?? config.photos?.root ?? '/srv/photos/library', (level, msg) => ctx.log(level, 'photos', msg),
   process.env.HOME_ARCHIVE ?? config.photos?.archive ?? '/mnt/toshiba');
+// Notifications to the family's iPhones (Web Push, built here). Only a short, chosen list of alerts goes out; see notify().
+const push = new Push(dataDir, (level, msg) => ctx.log(level, 'push', msg));
 const { broadcast, online } = startServer({
   host: config.server?.host ?? '127.0.0.1', port: config.server?.port ?? 8787,
   appDir: join(root, 'app'), state, db, family, inventory, started, controlEnabled: !!config.control?.enabled,
@@ -218,6 +221,7 @@ const { broadcast, online } = startServer({
   moments: { get: momentsInfo, edit: momentEdit },
   labels,
   photos,
+  push,
   relabel: r => {
     const e = r.id ? state.entities.get(r.id) : undefined;
     if (e) broadcast('entity', labels.present(e));
@@ -269,7 +273,7 @@ const say = (line: string) => { if (!consoleOk) return; try { console.log(line);
 onlineFn = online;
 const ctx: HubContext = {
   update: (id, patch) => state.upsert(id, patch),
-  log: (level, source, msg) => { const row = db.addLog(level, source, msg); broadcast('log', row); say(`[${level}] ${source}: ${msg}`); },
+  log: (level, source, msg) => { const row = db.addLog(level, source, msg); broadcast('log', row); say(`[${level}] ${source}: ${msg}`); notify(level, source, msg); },
   secrets,
   dataDir,
   seenHost: (mac, ip, baseline) => db.seenHost(mac, ip, baseline),
@@ -284,9 +288,34 @@ state.on('change', (next, prev) => {
   if (prev && prev.online !== next.online && next.kind === 'device') {
     const lvl = critical.has(next.device) && !next.online ? 'warn' : 'info';
     ctx.log(lvl, next.device, next.online ? `${labels.name(next.id, next.name)} חזר לפעול` : `${labels.name(next.id, next.name)} לא מגיב`);
+    // a critical device that is still silent 3 minutes later goes to the parents' phones (a short blink does not)
+    if (lvl === 'warn') setTimeout(() => {
+      if (state.entities.get(next.id)?.online === false) alert(`down:${next.id}`, 6 * 60, 'משהו בבית לא מגיב', `${labels.name(next.id, next.name)} לא מגיב כבר כמה דקות`);
+    }, 3 * 60000);
   }
   followLinks(next, prev);
 });
+
+// ---- What goes to the phones. Parents only for now; never on Shabbat or a festival; each kind at most once in its quiet time.
+// Deliberately NOT every warning: the log also holds switch retries, TV failures and login noise (decided 12.12.2026).
+function alert(tag: string, quietMin: number, title: string, body: string): void {
+  try {
+    if (shabbat.status()?.active) return;
+    const parents = family.people.filter(p => p.role === 'admin').map(p => p.id);
+    void push.send(parents, { title, body, url: './', tag }, quietMin);
+  } catch { /* still starting up */ }
+}
+function notify(level: string, source: string, msg: string): void {
+  if (source === 'push') return;
+  if (source === 'internet' && msg.startsWith('האינטרנט חזר')) {
+    const sec = Number(/(\d+) שניות/.exec(msg)?.[1] ?? 0);
+    if (sec >= 180) alert('internet', 60, 'האינטרנט נפל וחזר', `לא היה אינטרנט בבית כ-${Math.round(sec / 60)} דקות. עכשיו הוא חזר.`);
+    return;
+  }
+  if (level !== 'warn') return;
+  if (/^(יורד|צפוי) גשם/.test(msg)) alert('rain', 6 * 60, 'גשם', msg);
+  else if (msg.includes('לא בוצע היום')) alert('sched:' + msg, 12 * 60, 'תזמון לא בוצע', msg);
+}
 
 // Linked lights (home.json "links": [{ from, to }]): when "from" goes on or off, "to" follows it.
 // Only a real change counts: not the first report after a restart, not a light with no radio contact.

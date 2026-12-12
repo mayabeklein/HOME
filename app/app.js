@@ -256,6 +256,50 @@ function renderChrome() {
   $('meb').style.background = p ? p.color : '';
   if (SHEET) renderSheet();
 }
+// ---------- notifications to this phone (parents only for now) ----------
+// The hub decides what is worth a notification; the phone only turns it on or off. iPhone: only from the home-screen icon.
+let PUSH = '';   // '' unknown · on · off · denied · home (open from the icon first) · na (this browser cannot)
+async function pushCheck() {
+  if (!ME.admin) { PUSH = ''; return; }
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+    PUSH = /iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone ? 'home' : 'na'; return;
+  }
+  if (Notification.permission === 'denied') { PUSH = 'denied'; return; }
+  try { const reg = await navigator.serviceWorker.ready; PUSH = (await reg.pushManager.getSubscription()) ? 'on' : 'off'; } catch { PUSH = 'na'; }
+}
+function pushRow() {
+  if (!ME.admin || !PUSH) return '';
+  const row = (b, s, btn) => `<div class="srow"><div class="rn"><b>${b}</b><span>${s}</span></div>${btn}</div>`;
+  if (PUSH === 'on') return row('התראות לטלפון: פועל', 'נפילת אינטרנט, מכשיר שלא עונה, גשם, תזמון שלא בוצע', `<button type="button" class="pbtn" data-push="test">בדיקה</button><button type="button" class="pbtn" data-push="off">כיבוי</button>`);
+  if (PUSH === 'off') return row('התראות לטלפון: כבוי', 'הבית ישלח הודעה רק כשבאמת צריך', `<button type="button" class="pbtn solid" data-push="on">הפעלה</button>`);
+  if (PUSH === 'denied') return row('התראות לטלפון: חסום', 'בהגדרות האייפון, תחת KLEIN, מאשרים התראות');
+  if (PUSH === 'home') return row('התראות לטלפון', 'כדי להפעיל, פותחים את KLEIN מהאייקון במסך הבית');
+  return '';
+}
+const b64u = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - s.length % 4) % 4)), c => c.charCodeAt(0));
+const pushPost = async (op, body) => (await fetch('/api/push/' + op, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) })).json();
+async function pushAct(op) {
+  try {
+    if (op === 'on') {
+      if (await Notification.requestPermission() !== 'granted') { PUSH = 'denied'; renderSheet(); return toast('ההתראות לא אושרו'); }
+      const { key } = await (await fetch('/api/push/key')).json();
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(key) });
+      const r = await pushPost('subscribe', sub.toJSON());
+      if (!r.ok) { await sub.unsubscribe(); return toast(r.error || 'ההפעלה נכשלה'); }
+      PUSH = 'on'; toast('ההתראות הופעלו', true);
+    } else if (op === 'off') {
+      const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+      if (sub) { await pushPost('unsubscribe', { endpoint: sub.endpoint }); await sub.unsubscribe(); }
+      PUSH = 'off'; toast('ההתראות כובו', true);
+    } else if (op === 'test') {
+      const r = await pushPost('test');
+      toast(r.ok ? 'נשלחה הודעת בדיקה' : (r.error || 'ההודעה לא יצאה'), r.ok);
+    }
+  } catch { toast('אין חיבור לשרת הבית'); }
+  renderSheet();
+}
+
 function bellList() {
   if (ME.admin) return alerts();
   const v = S.entities.get('vitrea');
@@ -386,7 +430,7 @@ function renderSheet() {
     return;
   } else if (SHEET.type === 'alerts') {
     const al = bellList();
-    el.innerHTML = head('דורש תשומת לב', al.length ? '' : 'הכול תקין, כל המערכות עונות') + al.map(a => `<div class="srow ${a.lvl}"><div class="rn"><b>${esc(a.title)}</b><span>${esc(a.text || '')}</span></div></div>`).join('');
+    el.innerHTML = head('דורש תשומת לב', al.length ? '' : 'הכול תקין, כל המערכות עונות') + al.map(a => `<div class="srow ${a.lvl}"><div class="rn"><b>${esc(a.title)}</b><span>${esc(a.text || '')}</span></div></div>`).join('') + pushRow();
   } else if (SHEET.type === 'me') {
     const p = ME.person;
     el.innerHTML = head(p ? esc(p.name) : 'מחשב הבית', ME.admin ? 'ניהול הבית' : '')
@@ -432,7 +476,8 @@ document.addEventListener('click', e => {
   if (t('#toast button')) { const u = toast.undo; toast.undo = null; $('toast').className = ''; if (u) u(); return; }
   if (t('#veil')) return closeSheet();
   if (t('#ask')) return openSheet('ask');
-  if (t('#bell')) return openSheet('alerts');
+  if (t('#bell')) { pushCheck().then(() => { if (SHEET?.type === 'alerts') renderSheet(); }); return openSheet('alerts'); }
+  if (b = t('[data-push]')) return pushAct(b.dataset.push);
   if (t('#meb')) return ME.admin ? showTab('admin') : openSheet('me');   // a parent goes straight to the console; a child sees what is shared
   if (b = t('[data-look]')) { kleinTheme.set(b.dataset.look); renderSheet(); return render(); }
   if (b = t('[data-go]')) { closeSheet(); return showTab(b.dataset.go); }
