@@ -101,3 +101,9 @@ Switches that were replaced on the wall and never paired joined on their own wit
 with no key press. The controller announces each with `0xc8 [status, nodeNo, 8-byte address]` and gives it the next free
 node number. Kitchen/dining became node 39 and Kai's room node 38; both are followed through `replaced` (18 -> 39, 22 -> 38).
 A full flash image was taken first with `ops/vitrea-box-image.mjs`. The window was open for four minutes, once.
+
+**Lost after a controller drop (12.12.2026):** the controller went silent for about 30 s at 17:36 on 12.12. From the next
+layout read on, nodes 39 and 38 carry no keys, so 18 -> 39 and 22 -> 38 are skipped and their 8 keys are not followed
+(89 -> 81). Up to that moment all 89 keys were followed and commanded. No `SaveDataToFlash 0x8c` after the 9.12 window is
+recorded; the likely cause is that the join was held in RAM only. Re-joining (window `0x14`, then `0x8c`) changes the
+controller and waits for an explicit decision.
