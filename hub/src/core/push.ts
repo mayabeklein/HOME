@@ -78,7 +78,9 @@ export class Push {
     try {
       const r = await fetch(s.endpoint, {
         method: 'POST', body, signal: AbortSignal.timeout(15000),
-        headers: { 'content-encoding': 'aes128gcm', 'content-type': 'application/octet-stream', ttl: '3600', urgency: 'high', authorization: `vapid t=${this.jwt(u.origin)}, k=${this.publicKey()}`, ...(n.tag ? { topic: n.tag.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32) || 'klein' } : {}) },
+        headers: { 'content-encoding': 'aes128gcm', 'content-type': 'application/octet-stream', ttl: '3600', urgency: 'high', authorization: `vapid t=${this.jwt(u.origin)}, k=${this.publicKey()}` },
+        // No Topic header: Apple rejected one on 13.12.2026 (400 BadWebPushTopic). It is optional;
+        // the tag inside the payload still lets the phone replace an older note of the same kind.
       });
       if (r.status === 404 || r.status === 410) return 'gone';
       if (r.status >= 400) { this.log('warn', `התראה לטלפון נדחתה (${r.status}) ${(await r.text()).slice(0, 120)}`); return 'fail'; }
