@@ -107,3 +107,11 @@ layout read on, nodes 39 and 38 carry no keys, so 18 -> 39 and 22 -> 38 are skip
 (89 -> 81). Up to that moment all 89 keys were followed and commanded. No `SaveDataToFlash 0x8c` after the 9.12 window is
 recorded; the likely cause is that the join was held in RAM only. Re-joining (window `0x14`, then `0x8c`) changes the
 controller and waits for an explicit decision.
+
+**Re-joined and saved (13.12.2026):** with Eyal's explicit OK, `ops/vitrea-rejoin.mjs` opened the window for two minutes.
+Both switches joined again within 4 seconds, with no key press, but the numbers came out swapped: kitchen/dining (type 75, 8 keys)
+is now node 38 and Kai's room (type 18, 6 keys) node 39, so `replaced` is now 18 -> 38, 22 -> 39. Match a re-joined switch by its
+type, never by its number. `0x8c [0xff]` gave no reply frame, but a second flash image taken right after differs from the one taken
+before in 56 pages, so the join is in flash. The radio identity `0x0a` was compared by hash against the lab log: unchanged.
+A full flash image was taken before and after (`data/vitrea-image/`, on the server). The hub reads the layout once per process,
+so a restart is needed after a re-join.
