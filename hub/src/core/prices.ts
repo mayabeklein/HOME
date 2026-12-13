@@ -16,6 +16,13 @@ export type Chain = {
   min?: number | null;      // minimum order
   free?: number | null;     // free delivery above this sum
   search?: string;          // the chain's site search address, {q} = product name
+  account?: boolean;        // the family has a delivery account there (set by a parent in the app)
+};
+// The chains' online stores, where a parent opens an account and orders. Checked 14.12.2026.
+export const CHAIN_SITES: Record<string, string> = {
+  osherad: 'https://osherad.co.il/',
+  ramilevy: 'https://www.rami-levy.co.il/he',
+  shufersal: 'https://www.shufersal.co.il/online/he/',
 };
 export type PriceRow = { code: string; name: string; maker: string; price: number; unitPrice: number | null; unit: string; qty: string; weighted: boolean };
 

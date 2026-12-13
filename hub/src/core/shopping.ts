@@ -3,7 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { readFileSync, writeFileSync, existsSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Family, Viewer } from './family.ts';
-import { fetchChain, DEFAULT_CHAINS, type Chain } from './prices.ts';
+import { fetchChain, DEFAULT_CHAINS, CHAIN_SITES, type Chain } from './prices.ts';
 
 // The family shopping: one shared list, the products we buy, how fast we use them, what every chain charges,
 // and what we actually paid. Everything lives here on the hub (data/home.db + data/shopping.json).
@@ -278,7 +278,9 @@ export class Shopping {
           const names = new Map(this.family.people.map(x => [x.id, x.name]));
           for (const x of list) x.whoName = names.get(x.who) ?? x.who;
           if (!v.admin) { send(res, 200, { ok: true, admin: false, list }); return true; }
-          send(res, 200, { ok: true, admin: true, list, budget: this.budget(), chains: this.s.chains, split: this.s.split, lastFetch: this.s.lastFetch, fetching: this.fetching });
+          send(res, 200, { ok: true, admin: true, list, budget: this.budget(), chains: this.s.chains.map(c => ({ ...c, site: CHAIN_SITES[c.id] ?? '' })),
+            // no delivery account yet: the hub recommends the family's usual chain
+            recommend: this.s.chains.some(c => c.account) ? '' : 'osherad', split: this.s.split, lastFetch: this.s.lastFetch, fetching: this.fetching });
           return true;
         }
         if (!v.admin) { send(res, 403, { ok: false, error: 'להורים בלבד' }); return true; }
@@ -333,6 +335,7 @@ export class Shopping {
           const c = this.s.chains.find(x => x.id === u.id); if (!c) continue;
           for (const k of ['delivery', 'min', 'free'] as const) if (k in u) c[k] = u[k] === '' || u[k] == null ? null : Math.max(0, Number(u[k]) || 0);
           if ('enabled' in u) c.enabled = !!u.enabled;
+          if ('account' in u) { c.account = !!u.account; this.log('info', `${who} סימן/ה: ${c.account ? 'יש' : 'אין'} חשבון משלוחים ב${c.name}`); }
           if ('store' in u) c.store = clean(u.store, 6).replace(/\D/g, '') || undefined;
         }
         this.save(); this.log('info', `${who} עדכן/ה הגדרות קניות`);

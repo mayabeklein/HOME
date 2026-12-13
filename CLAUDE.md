@@ -58,6 +58,10 @@ the family screen, go to the person's card and press "חיבור אייפון ח
 - Vitrea: `docs/vitrea-*.md`
 
 ## Rules that always apply
+- **Everything that needs Eyal or Maya happens in the KLEIN app.** Approving, paying, opening an account, choosing,
+  confirming: build a screen or button for it in the app. Never ask them to do it in a Claude Code chat or on the server.
+  The app sends them to the outside site only for the part a person must type there (password, SMS code, credit card).
+  Full statement: `docs/decisions.md` (2026-12-14).
 - **All logic lives in the hub.** The server is the brain; a device only executes an explicit command and reports its
   state. Never store scene state or timers inside a device (receiver Quick/Smart Select, Vitrea controller scenarios,
   device sleep timers) — build it in the hub so it stays editable in KLEIN. Full statement: `docs/decisions.md` (2026-12-11).

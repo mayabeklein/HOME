@@ -697,7 +697,7 @@ async function loadShop(quiet) {
     else {
       SH.err = ''; SH.list = r.list || []; SH.admin = !!r.admin;
       if (SH.admin) {
-        Object.assign(SH, { budget: r.budget, chains: r.chains || [], split: !!r.split, lastFetch: r.lastFetch || 0, fetching: !!r.fetching });
+        Object.assign(SH, { budget: r.budget, chains: r.chains || [], recommend: r.recommend || '', split: !!r.split, lastFetch: r.lastFetch || 0, fetching: !!r.fetching });
         if (!quiet) {
           const [c, k] = await Promise.all([fetch(shUrl('/compare')).then(x => x.json()).catch(() => null), fetch(shUrl('/catalog')).then(x => x.json()).catch(() => null)]);
           SH.cmp = c && c.ok !== false ? c : null; SH.cat = k?.catalog || [];
@@ -739,6 +739,16 @@ function shBudget() {
   const orders = (b.orders || []).slice(0, 6).map(o => `<div class="srow"><div class="rn"><b>${esc(o.chain)}</b><span>${new Date(o.ts).toLocaleDateString('he-IL')} · ${o.status === 'received' ? 'הגיע' : 'ממתין'}${o.note ? ' · ' + esc(o.note) : ''}</span></div><b>${shMoney(o.total ?? o.estimate)}</b></div>`).join('');
   return `<div class="card"><div class="h">${ic('shop')}תקציב</div><div class="meta">החודש: ${shMoney(b.month)}${b.target ? ` מתוך ${shMoney(b.target)}` : ''} · חודש שעבר: ${shMoney(b.last)}</div>${orders}</div>`;
 }
+// Opening a delivery account: the hub recommends, a parent opens it on the chain's own site
+// (password, SMS code and card are typed only by the parent there), then marks it here.
+function shAccounts() {
+  const rec = SH.chains.find(c => c.id === SH.recommend);
+  const rows = SH.chains.map(c => c.account
+    ? `<div class="srow"><div class="rn"><b>${esc(c.name)}</b><span>יש לנו חשבון משלוחים</span></div><button type="button" class="pbtn ghost" data-shacct="${esc(c.id)}" data-on="0">אין לנו</button></div>`
+    : `<div class="srow"><div class="rn"><b>${esc(c.name)}${c.id === SH.recommend ? ' · מומלץ' : ''}</b><span>אין חשבון</span></div>${c.site ? `<a class="pbtn" href="${esc(c.site)}" target="_blank" rel="noopener">לפתוח באתר</a>` : ''}<button type="button" class="pbtn solid" data-shacct="${esc(c.id)}" data-on="1">פתחתי חשבון</button></div>`).join('');
+  return `<div class="card"><div class="h">${ic('shop')}חשבון משלוחים</div>
+    ${rec ? `<div class="meta">מומלץ להתחיל ב${esc(rec.name)}. 1. לוחצים "לפתוח באתר". 2. נרשמים באתר של הרשת: סיסמה, קוד SMS וכרטיס אשראי מקלידים רק אתם, שם. 3. חוזרים לכאן ולוחצים "פתחתי חשבון".</div>` : ''}${rows}</div>`;
+}
 function shSettings() {
   const ch = SH.chains.map(c => `<div class="srow"><div class="rn"><b>${esc(c.name)}</b></div>
     <label class="meta small">משלוח<input name="delivery_${c.id}" value="${c.delivery ?? ''}" inputmode="decimal" dir="ltr" size="4"></label>
@@ -769,7 +779,7 @@ function renderShop() {
   if (!SH.admin) { el.innerHTML = add + pend + list; return; }
   const tabs = [['list', 'רשימה'], ['order', 'השוואה והזמנה'], ['budget', 'תקציב'], ['cat', 'קטלוג'], ['set', 'הגדרות']]
     .map(([k, t]) => `<button type="button" class="chip${SH.view === k ? ' lit' : ''}" data-shview="${k}">${t}</button>`).join('');
-  const body = { list: () => add + pend + list, order: () => shOrder() + shCompare(), budget: shBudget, cat: shCatalog, set: shSettings }[SH.view] || (() => '');
+  const body = { list: () => add + pend + list, order: () => (SH.recommend ? shAccounts() : '') + shOrder() + shCompare(), budget: shBudget, cat: shCatalog, set: () => shAccounts() + shSettings() }[SH.view] || (() => '');
   el.innerHTML = `<div class="chips">${tabs}</div>${body()}`;
 }
 (() => {
@@ -786,6 +796,7 @@ function renderShop() {
       const r = await shPost('out', { name }); if (r.ok) { toast('נרשם שנגמר', true); loadShop(); } return;
     }
     if (b = t('[data-shprep]')) { const r = await shPost('prepare', { chain: b.dataset.shprep }); if (r.ok) { SH.order = r.order; renderShop(); el.scrollIntoView({ behavior: 'smooth' }); } return; }
+    if (b = t('[data-shacct]')) { const on = b.dataset.on === '1', r = await shPost('settings', { chains: [{ id: b.dataset.shacct, account: on }] }); if (r.ok) { toast(on ? 'נרשם שיש חשבון. אפשר לכתוב למטה את דמי המשלוח והמינימום.' : 'עודכן', true); loadShop(); } return; }
     if (t('[data-shclose]')) { SH.order = null; return renderShop(); }
     if (t('[data-shfetch]')) { const r = await shPost('fetch'); if (r.ok) { SH.fetching = true; toast('מוריד מחירים מהרשתות. זה לוקח כמה דקות.', true); renderShop(); } return; }
     if (b = t('[data-shcat]')) {
