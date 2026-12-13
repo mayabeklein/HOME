@@ -6,7 +6,7 @@
 // READ-ONLY — it never writes to the box. The restore side (0x82/0x83/0x84) is a separate, gated tool.
 //
 //   node ops/vitrea-box-image.mjs backup [outfile]
-//     default outfile: C:/Users/Emmak/HomeHub/backups/vitrea-image/vbox-image-<timestamp>.bin (local, non-git)
+//     default outfile: data/vitrea-image/vbox-image-<timestamp>.bin (local, non-git); --pass-file overrides config/vitrea-admin-pass.txt
 //
 import { Socket } from 'node:net';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -38,7 +38,7 @@ const PORT = Number(arg('--port', 11501));
 const mode = process.argv[2] || 'backup';
 const outArg = process.argv[3] && !process.argv[3].startsWith('--') ? process.argv[3] : null;
 
-const pass = readFileSync('C:/Users/Emmak/HomeHub/config/vitrea-admin-pass.txt', 'utf8').trim();
+const pass = readFileSync(arg('--pass-file', join(root, 'config', 'vitrea-admin-pass.txt')), 'utf8').trim();
 const hex = b => Buffer.from(b).toString('hex');
 const u16 = s => { const b = Buffer.from(s, 'utf16le'); return [b.length, ...b]; };
 const hilo = n => [(n >> 8) & 0xff, n & 0xff];
@@ -119,7 +119,7 @@ async function openSession() {
   console.log('0x0a intact after backup:', now === base);
   s.destroy();
 
-  const out = outArg || `C:/Users/Emmak/HomeHub/backups/vitrea-image/vbox-image-${new Date().toISOString().replace(/[:.]/g, '-')}.bin`;
+  const out = outArg || join(root, 'data', 'vitrea-image', `vbox-image-${new Date().toISOString().replace(/[:.]/g, '-')}.bin`);
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, image);
   console.log('wrote', out, `(${image.length} bytes)`);
