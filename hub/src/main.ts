@@ -28,6 +28,7 @@ import { Labels } from './core/labels.ts';
 import { Today } from './core/today.ts';
 import { Photos } from './core/photos.ts';
 import { Push } from './core/push.ts';
+import { Shopping } from './core/shopping.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const configDir = process.env.HOME_CONFIG ?? join(root, 'config');
@@ -205,6 +206,8 @@ const photos = new Photos(dataDir, db.db, process.env.HOME_PHOTOS ?? config.phot
   process.env.HOME_ARCHIVE ?? config.photos?.archive ?? '/mnt/toshiba');
 // Notifications to the family's iPhones (Web Push, built here). Only a short, chosen list of alerts goes out; see notify().
 const push = new Push(dataDir, (level, msg) => ctx.log(level, 'push', msg));
+// Household shopping: shared list, pantry, public price files of the chains, basket comparison, receipts. The hub never pays or logs in to a shop.
+const shopping = new Shopping(dataDir, db.db, family, (level, msg) => ctx.log(level, 'shopping', msg), (title, body) => alert('shop', 'shop', 60, title, body));
 const { broadcast, online } = startServer({
   host: config.server?.host ?? '127.0.0.1', port: config.server?.port ?? 8787,
   appDir: join(root, 'app'), state, db, family, inventory, started, controlEnabled: !!config.control?.enabled,
@@ -222,6 +225,7 @@ const { broadcast, online } = startServer({
   labels,
   photos,
   push,
+  shopping,
   relabel: r => {
     const e = r.id ? state.entities.get(r.id) : undefined;
     if (e) broadcast('entity', labels.present(e));
@@ -462,6 +466,10 @@ const holdUpgrades = () => {
 };
 holdUpgrades();
 setInterval(holdUpgrades, 5 * 60_000);
+// Shopping: once an hour add what is due, the Shabbat list and the weekly reminder; the price files once a day after 05:00. Rests on Shabbat.
+const shopTick = () => { if (shabbat.active()) return; try { shopping.tick(); shopping.dailyPrices(); } catch (e) { ctx.log('warn', 'shopping', String(e instanceof Error ? e.message : e)); } };
+setTimeout(shopTick, 2 * 60_000);
+setInterval(shopTick, 3600_000);
 
 for (const a of adapters) {
   try { a.start(ctx); } catch (e) { ctx.log('error', a.name, `failed to start: ${e instanceof Error ? e.message : e}`); }

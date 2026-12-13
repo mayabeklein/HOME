@@ -24,9 +24,9 @@ const SEED: { id: string; name: string; role: 'admin' | 'child'; color: string; 
   { id: 'kai', name: 'קאי', role: 'child', color: '#5B4B6E', rooms: ['חדר קאי', 'מקלחת ילדים'] },
 ];
 export const COLORS = ['#7C4A55', '#3F5568', '#4F5B45', '#8A5A3C', '#5B4B6E', '#6B5A2E', '#3E5A57', '#7A2A3A'];
-const SECTIONS = ['media'];
+const SECTIONS = ['media', 'shopping'];
 // Kinds of phone notifications. A parent chooses per person which kinds reach their phone (default: parents all, children none).
-export const PUSH_TOPICS: Record<string, string> = { internet: 'נפילת אינטרנט', down: 'מכשיר שלא עונה', rain: 'גשם', sched: 'תזמון שלא בוצע' };
+export const PUSH_TOPICS: Record<string, string> = { internet: 'נפילת אינטרנט', down: 'מכשיר שלא עונה', rain: 'גשם', sched: 'תזמון שלא בוצע', shop: 'קניות' };
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 
 export class Family extends EventEmitter {
@@ -53,7 +53,7 @@ export class Family extends EventEmitter {
       // ...and what belongs to the children's floor but sits in another controller room: their own AC, the family AC, the kids' boiler
       if (s.role === 'child') for (const it of items) if ([`מזגן ${s.name}`, 'מזגן משפחה', 'דוד שמש ילדים'].includes(it.name.trim())) own[it.id] = true;
       return { id: s.id, name: s.name, role: s.role, birth: '', initial: s.name[0], color: s.color,
-        perm: { rooms: s.role === 'child' ? [...s.rooms, ...SHARED] : [], items: own, sections: { media: false } }, devices: [] };
+        perm: { rooms: s.role === 'child' ? [...s.rooms, ...SHARED] : [], items: own, sections: { media: false, shopping: false } }, devices: [] };
     });
   }
 
@@ -116,7 +116,7 @@ export class Family extends EventEmitter {
     if (!p) {
       if (!name) throw new Error('חסר שם');
       p = { id: 'p' + randomBytes(4).toString('hex'), name, role, birth, initial: name[0], color,
-        perm: { rooms: role === 'child' ? [...SHARED] : [], items: {}, sections: { media: false } }, devices: [] };
+        perm: { rooms: role === 'child' ? [...SHARED] : [], items: {}, sections: { media: false, shopping: false } }, devices: [] };
       this.people.push(p);
     } else {
       if (p.role === 'admin' && role !== 'admin' && this.people.filter(x => x.role === 'admin').length <= 1) throw new Error('חייב להישאר לפחות הורה אחד');

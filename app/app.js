@@ -2,7 +2,7 @@
 // Home app: live view of the hub over Server-Sent Events, and the family's control of the house.
 const S = { entities: new Map(), logs: [], hosts: [], connected: false };
 // Who is looking: the hub PC is a parent; a paired phone is one family member. AS = a parent previewing someone's view.
-const ME = { paired: true, admin: true, local: true, lan: false, person: null, media: true };
+const ME = { paired: true, admin: true, local: true, lan: false, person: null, media: true, shopping: true };
 let AS = sessionStorage.getItem('klein_as') || '';
 const q = (sep = '?') => AS ? `${sep}as=${encodeURIComponent(AS)}` : '';
 const $ = id => document.getElementById(id);
@@ -55,10 +55,11 @@ const PI = {
   shield: '<path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/>',
   save: '<path d="M5 3h11l3 3v15H5zM8 3v5h7V3M8 14h8v7H8z"/>',
   photos: '<rect x="3" y="5" width="18" height="15" rx="2"/><circle cx="12" cy="12.5" r="3.5"/><path d="M8 5l1.5-2h5L16 5"/>',
+  shop: '<path d="M3 4h2l2.4 11h11l2-8H6.2"/><circle cx="9.5" cy="19.5" r="1.5"/><circle cx="17" cy="19.5" r="1.5"/>',
 };
 const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${PI[n] || PI.light}</svg>`;
-const TITLES = { spaces: ['מרחבים', 'כל מה שיש בחדר במקום אחד: אור, תריסים, אקלים'], media: ['מדיה', ''], photos: ['תמונות המשפחה', 'כל התמונות שלנו, שמורות אצלנו בבית'], admin: ['ניהול', 'בני הבית, המשתמשים והמערכת — במקום אחד'], auto: ['אוטומציות ושבת', 'מה הבית עושה לבד, לפי השעון והשמש'], net: ['מערכת ומכשירים', ''], log: ['יומן הבית', 'מי הפעיל מה ומתי'], setup: ['בני הבית והרשאות', ''], house: ['מבנה הבית', 'קומות, חדרים ומה שייך לכל חדר. מה שרשום כאן הוא מקור האמת'], moments: ['בניית רגעים', 'כפתור אחד שעושה כמה דברים יחד. מה שנשמר כאן מופיע אצל כולם'] };
-$('tabs').innerHTML = [['home', 'הבית'], ['spaces', 'מרחבים'], null, ['media', 'מדיה'], ['admin', 'ניהול']]
+const TITLES = { spaces: ['מרחבים', 'כל מה שיש בחדר במקום אחד: אור, תריסים, אקלים'], media: ['מדיה', ''], photos: ['תמונות המשפחה', 'כל התמונות שלנו, שמורות אצלנו בבית'], shop: ['קניות', 'רשימה משותפת, מחירים והזמנה הביתה'], admin: ['ניהול', 'בני הבית, המשתמשים והמערכת — במקום אחד'], auto: ['אוטומציות ושבת', 'מה הבית עושה לבד, לפי השעון והשמש'], net: ['מערכת ומכשירים', ''], log: ['יומן הבית', 'מי הפעיל מה ומתי'], setup: ['בני הבית והרשאות', ''], house: ['מבנה הבית', 'קומות, חדרים ומה שייך לכל חדר. מה שרשום כאן הוא מקור האמת'], moments: ['בניית רגעים', 'כפתור אחד שעושה כמה דברים יחד. מה שנשמר כאן מופיע אצל כולם'] };
+$('tabs').innerHTML = [['home', 'הבית'], ['spaces', 'מרחבים'], null, ['media', 'מדיה'], ['shop', 'קניות'], ['admin', 'ניהול']]
   .map(n => n ? `<button type="button" data-tab="${n[0]}">${ic(n[0])}<span>${n[1]}</span></button>` : `<button type="button" class="askbtn" id="ask" aria-label="פקודה מהירה">${ic('search')}</button>`).join('');
 const ADMIN_SUB = ['admin', 'setup', 'net', 'log', 'auto', 'house', 'moments'];
 function showTab(t) {
@@ -76,6 +77,7 @@ function showTab(t) {
   if (t === 'setup') loadFamily();
   if (t === 'auto') loadAuto();
   if (t === 'photos') loadPhotos(true);
+  if (t === 'shop') loadShop();
   if (t === 'house') loadHouse();
   if (t === 'moments') { momEdit = null; loadMoments(); }
   if (t === 'admin') { if (!FAM) loadFamily(); renderAdmin(); }
@@ -233,7 +235,7 @@ function renderHome() {
   $('hello').innerHTML = `<h1>${greeting()}${p ? ', ' + esc(p.name) : ''}</h1><p>${esc(line)}</p>${todayBlock()}`;
   const chip = (k, icon, n, t) => `<button type="button" class="chip ${n ? 'lit' : ''}" data-chip="${k}">${ic(icon)}<b>${n}</b>${t}</button>`;
   $('chips').innerHTML = Object.entries(GROUPS).filter(([k]) => k === 'heat' ? c.heat > 0 : k !== 'boil' || hasKind(it => it.kind === 'boiler'))
-    .filter(() => LAY.spaces.length).map(([k, g]) => chip(k, g.icon, c[k], g.label)).join('') + (ME.media ? chip('media', 'media', media, 'מדיה') : '');
+    .filter(() => LAY.spaces.length).map(([k, g]) => chip(k, g.icon, c[k], g.label)).join('') + (ME.media ? chip('media', 'media', media, 'מדיה') : '') + (ME.shopping && SH.list ? chip('shop', 'shop', SH.list.filter(x => x.status === 'open').length, 'לקנות') : '');
   const ok = vitreaOk();
   const bl = boilers();
   $('boilers-h').hidden = !bl.length;
@@ -492,7 +494,7 @@ document.addEventListener('click', e => {
   if (b = t('[data-boil]')) { const [id, min] = b.dataset.boil.split('|'); return boil(id, min === 'go' ? SHEET.min : +min); }
   if (b = t('[data-boilopen]')) return openSheet('timer', b.dataset.boilopen);
   if (b = t('[data-it]')) return toggleItem(b.dataset.it);
-  if (b = t('[data-chip]')) return b.dataset.chip === 'media' ? showTab('media') : openSheet('chip', b.dataset.chip);
+  if (b = t('[data-chip]')) return ['media', 'shop'].includes(b.dataset.chip) ? showTab(b.dataset.chip) : openSheet('chip', b.dataset.chip);
   if (b = t('[data-space]')) return openSheet('space', b.dataset.space);
 });
 // dimming: drag sideways on a dimmable light
@@ -675,6 +677,142 @@ $('house').addEventListener('submit', async e => {
 });
 
 // ---------- family photos: our own library on the home drive (no third-party app) ----------
+// ---- shopping: shared list for everyone; prices, order prep, receipts and budget for parents ----
+let SH = { list: null, admin: false, cmp: null, cat: [], budget: null, chains: [], split: false, lastFetch: 0, fetching: false, order: null, view: 'list', err: '', busy: false, found: [] };
+const shUrl = p => `/api/shopping${p}${q()}`;
+const shMoney = n => n == null ? '—' : `₪${Number(n).toLocaleString('he-IL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+async function shPost(path, body) {
+  try {
+    const r = await (await fetch(shUrl('/' + path), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) })).json();
+    if (!r.ok) toast(r.error || 'לא נשמר');
+    return r;
+  } catch { toast('אין חיבור לשרת הבית'); return { ok: false }; }
+}
+async function loadShop(quiet) {
+  if (SH.busy) return;
+  SH.busy = true;
+  try {
+    const r = await (await fetch(shUrl(''))).json();
+    if (r.ok === false) SH.err = r.error || 'אין הרשאה';
+    else {
+      SH.err = ''; SH.list = r.list || []; SH.admin = !!r.admin;
+      if (SH.admin) {
+        Object.assign(SH, { budget: r.budget, chains: r.chains || [], split: !!r.split, lastFetch: r.lastFetch || 0, fetching: !!r.fetching });
+        if (!quiet) {
+          const [c, k] = await Promise.all([fetch(shUrl('/compare')).then(x => x.json()).catch(() => null), fetch(shUrl('/catalog')).then(x => x.json()).catch(() => null)]);
+          SH.cmp = c && c.ok !== false ? c : null; SH.cat = k?.catalog || [];
+        }
+      }
+    }
+  } catch { SH.err = 'אין חיבור לשרת הבית'; }
+  SH.busy = false;
+  if (tab === 'shop') renderShop(); else if (tab === 'home') render();
+}
+function shItem(x) {
+  const req = x.status === 'request', meta = [x.qty > 1 ? `${x.qty} יח׳` : '', x.note, x.whoName ? `ביקש/ה: ${x.whoName}` : ''].filter(Boolean).map(esc).join(' · ');
+  let btns = '';
+  if (SH.admin) btns = req
+    ? `<button type="button" class="pbtn solid" data-shi="approve" data-id="${x.id}">לאשר</button><button type="button" class="pbtn" data-shi="reject" data-id="${x.id}">לא</button>`
+    : `<button type="button" class="pbtn" data-shi="bought" data-id="${x.id}">נקנה</button><button type="button" class="pbtn ghost danger" data-shi="remove" data-id="${x.id}" aria-label="להסיר">✕</button>`;
+  return `<div class="srow${req ? ' pend' : ''}"><div class="rn"><b dir="auto">${esc(x.name)}</b><span>${meta}${req ? `${meta ? ' · ' : ''}ממתין לאישור הורה` : ''}</span></div>${btns}</div>`;
+}
+function shCompare() {
+  const c = SH.cmp;
+  if (!c || !c.totals?.length) return `<div class="card"><div class="h">${ic('shop')}השוואת מחירים</div><div class="meta">${SH.lastFetch ? 'אין עדיין מוצרים ברשימה להשוואה.' : 'המחירים עוד לא הורדו. לוחצים על "רענון מחירים".'}</div></div>`;
+  const rows = c.totals.map(t => `<div class="srow"><div class="rn"><b>${esc(t.name)}</b><span>${shMoney(t.sum)} מוצרים${t.fee != null ? ` · משלוח ${shMoney(t.fee)}` : ''}${t.missing ? ` · חסרים ${t.missing}` : ''}${t.belowMin ? ' · מתחת למינימום' : ''}</span></div><b>${shMoney(t.total)}</b><button type="button" class="pbtn" data-shprep="${esc(t.chain)}">הכנת הזמנה</button></div>`).join('');
+  return `<div class="card"><div class="h">${ic('shop')}השוואת מחירים</div>${c.advice ? `<div class="meta">${esc(c.advice)}</div>` : ''}${rows}
+    <div class="meta small">${c.lastFetch ? `מחירים מ־${new Date(c.lastFetch).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' })}` : ''}</div></div>`;
+}
+function shOrder() {
+  const o = SH.order;
+  if (!o) return '';
+  const lines = o.lines.map(l => `<div class="srow"><div class="rn"><b dir="auto">${esc(l.name)}${l.qty > 1 ? ` ×${l.qty}` : ''}</b><span dir="auto">${l.product ? esc(l.product) : 'לא נמצא מוצר תואם'}${l.price != null ? ` · ${shMoney(l.price)}` : ''}${l.sub ? ' · מוצר חלופי' : ''}</span></div>${l.link ? `<a class="pbtn" href="${esc(l.link)}" target="_blank" rel="noopener">לחפש באתר</a>` : ''}
+    <label class="meta small"><input type="checkbox" data-shmiss="${l.id}"> לא הגיע</label></div>`).join('');
+  return `<div class="card"><div class="h">${ic('shop')}הזמנה מוכנה: ${esc(o.name)}</div>
+    <div class="meta">משוער: ${shMoney(o.estimate)}. מכניסים את המוצרים לסל באתר של הרשת, ומשלמים שם בעצמכם. כשהמשלוח מגיע, רושמים כאן את הסכום.</div>${lines}
+    <form class="setup" data-shrecv><label>כמה שילמנו בפועל (₪)<input name="total" inputmode="decimal" dir="ltr" required></label><label>הערה<input name="note" dir="auto"></label>
+    <div class="rowbtns"><button class="pbtn solid">ההזמנה הגיעה</button><button type="button" class="pbtn" data-shclose>סגירה</button></div></form></div>`;
+}
+function shBudget() {
+  const b = SH.budget;
+  if (!b) return '';
+  const orders = (b.orders || []).slice(0, 6).map(o => `<div class="srow"><div class="rn"><b>${esc(o.chain)}</b><span>${new Date(o.ts).toLocaleDateString('he-IL')} · ${o.status === 'received' ? 'הגיע' : 'ממתין'}${o.note ? ' · ' + esc(o.note) : ''}</span></div><b>${shMoney(o.total ?? o.estimate)}</b></div>`).join('');
+  return `<div class="card"><div class="h">${ic('shop')}תקציב</div><div class="meta">החודש: ${shMoney(b.month)}${b.target ? ` מתוך ${shMoney(b.target)}` : ''} · חודש שעבר: ${shMoney(b.last)}</div>${orders}</div>`;
+}
+function shSettings() {
+  const ch = SH.chains.map(c => `<div class="srow"><div class="rn"><b>${esc(c.name)}</b></div>
+    <label class="meta small">משלוח<input name="delivery_${c.id}" value="${c.delivery ?? ''}" inputmode="decimal" dir="ltr" size="4"></label>
+    <label class="meta small">מינימום<input name="min_${c.id}" value="${c.min ?? ''}" inputmode="decimal" dir="ltr" size="4"></label>
+    <label class="meta small">חינם מעל<input name="free_${c.id}" value="${c.free ?? ''}" inputmode="decimal" dir="ltr" size="4"></label>
+    <label class="meta small"><input type="checkbox" name="on_${c.id}"${c.enabled !== false ? ' checked' : ''}> פעיל</label></div>`).join('');
+  return `<form class="card setup" data-shset><div class="h">${ic('shop')}רשתות ותקציב</div>
+    <label>תקציב חודשי לקניות (₪)<input name="budget" value="${SH.budget?.target || ''}" inputmode="decimal" dir="ltr"></label>${ch}
+    <div class="rowbtns"><button class="pbtn solid">שמירה</button><button type="button" class="pbtn" data-shfetch>${SH.fetching ? 'מוריד מחירים…' : 'רענון מחירים'}</button></div></form>`;
+}
+function shCatalog() {
+  if (!SH.cat.length) return '<p class="none">הקטלוג מתמלא לבד מכל מה שנוסף לרשימה.</p>';
+  return SH.cat.map(c => `<div class="srow"><div class="rn"><b dir="auto">${esc(c.name)}</b><span>${c.buys ? `נקנה ${c.buys} פעמים` : 'עוד לא נקנה'}${c.every ? ` · בערך כל ${c.every} ימים` : ''}${c.code ? '' : ' · אין התאמה למוצר'}</span></div>
+    <span class="meta small">שבת</span>${sw(!!c.shabbat, `data-shcat="shabbat" data-id="${c.id}"`)}<span class="meta small">אוטומטי</span>${sw(!!c.auto, `data-shcat="auto" data-id="${c.id}"`)}</div>`).join('');
+}
+function renderShop() {
+  const el = $('shop');
+  if (!el) return;
+  if (SH.err) { el.innerHTML = `<p class="none">${esc(SH.err)}</p>`; return; }
+  if (!SH.list) { el.innerHTML = '<p class="none">טוען…</p>'; return; }
+  const open = SH.list.filter(x => x.status === 'open'), reqs = SH.list.filter(x => x.status === 'request');
+  const add = `<form class="card setup" data-shadd><div class="h">${ic('shop')}להוסיף לרשימה</div>
+    <label>מה צריך?<input name="name" dir="auto" autocomplete="off" required placeholder="חלב, לחם, ביצים…"></label>
+    <div class="rowbtns"><button class="pbtn solid">להוסיף</button><button type="button" class="pbtn" data-shout>נגמר בבית</button></div>
+    ${SH.admin ? '' : '<div class="meta small">ההורים יאשרו את מה שהוספת.</div>'}</form>`;
+  const list = `<div class="card"><div class="h">${ic('shop')}לקנות (${open.length})</div>${open.map(shItem).join('') || '<p class="none">הרשימה ריקה.</p>'}</div>`;
+  const pend = reqs.length ? `<div class="card"><div class="h">${ic('shop')}בקשות (${reqs.length})</div>${reqs.map(shItem).join('')}</div>` : '';
+  if (!SH.admin) { el.innerHTML = add + pend + list; return; }
+  const tabs = [['list', 'רשימה'], ['order', 'השוואה והזמנה'], ['budget', 'תקציב'], ['cat', 'קטלוג'], ['set', 'הגדרות']]
+    .map(([k, t]) => `<button type="button" class="chip${SH.view === k ? ' lit' : ''}" data-shview="${k}">${t}</button>`).join('');
+  const body = { list: () => add + pend + list, order: () => shOrder() + shCompare(), budget: shBudget, cat: shCatalog, set: shSettings }[SH.view] || (() => '');
+  el.innerHTML = `<div class="chips">${tabs}</div>${body()}`;
+}
+(() => {
+  const el = $('shop');
+  if (!el) return;
+  el.addEventListener('click', async e => {
+    const t = s => e.target.closest(s);
+    let b;
+    if (b = t('[data-shview]')) { SH.view = b.dataset.shview; return renderShop(); }
+    if (b = t('[data-shi]')) { const r = await shPost('item', { id: +b.dataset.id, action: b.dataset.shi }); if (r.ok) { if (b.dataset.shi === 'bought') toast('סומן כנקנה', true); loadShop(); } return; }
+    if (b = t('[data-shout]')) {
+      const name = el.querySelector('[data-shadd] input[name=name]')?.value.trim();
+      if (!name) return toast('כותבים קודם מה נגמר');
+      const r = await shPost('out', { name }); if (r.ok) { toast('נרשם שנגמר', true); loadShop(); } return;
+    }
+    if (b = t('[data-shprep]')) { const r = await shPost('prepare', { chain: b.dataset.shprep }); if (r.ok) { SH.order = r.order; renderShop(); el.scrollIntoView({ behavior: 'smooth' }); } return; }
+    if (t('[data-shclose]')) { SH.order = null; return renderShop(); }
+    if (t('[data-shfetch]')) { const r = await shPost('fetch'); if (r.ok) { SH.fetching = true; toast('מוריד מחירים מהרשתות. זה לוקח כמה דקות.', true); renderShop(); } return; }
+    if (b = t('[data-shcat]')) {
+      const c = SH.cat.find(x => x.id === +b.dataset.id); if (!c) return;
+      const k = b.dataset.shcat, r = await shPost('catalog', { id: c.id, [k]: !c[k] });
+      if (r.ok) { c[k] = !c[k]; renderShop(); } return;
+    }
+  });
+  el.addEventListener('submit', async e => {
+    e.preventDefault();
+    const f = e.target, v = n => f.elements[n]?.value.trim() ?? '';
+    if (f.matches('[data-shadd]')) {
+      const r = await shPost('add', { name: v('name') });
+      if (r.ok) { toast(r.already ? 'כבר ברשימה' : SH.admin ? 'נוסף' : 'נשלח להורים לאישור', true); f.reset(); loadShop(); }
+    } else if (f.matches('[data-shrecv]')) {
+      const missing = [...el.querySelectorAll('[data-shmiss]:checked')].map(x => +x.dataset.shmiss);
+      const r = await shPost('receive', { order: SH.order?.id, total: parseFloat(v('total')), note: v('note'), missing });
+      if (r.ok) { toast(r.diff ? `נרשם. הפרש מהמשוער: ${shMoney(r.diff)}` : 'נרשם', true); SH.order = null; SH.view = 'budget'; loadShop(); }
+    } else if (f.matches('[data-shset]')) {
+      const num = n => { const x = parseFloat(v(n)); return isNaN(x) ? null : x; };
+      const chains = SH.chains.map(c => ({ id: c.id, delivery: num('delivery_' + c.id), min: num('min_' + c.id), free: num('free_' + c.id), enabled: !!f.elements['on_' + c.id]?.checked }));
+      const r = await shPost('settings', { budget: num('budget'), split: SH.split, chains });
+      if (r.ok) { toast('נשמר', true); loadShop(); }
+    }
+  });
+})();
+
 let PH = { items: [], more: false, album: '', st: null, otd: [], view: -1, key: '', busy: false };
 // the old family archive (the TOSHIBA backup drive): parents only, read-only, by year
 let AR = { st: null, years: [], year: 0, items: [], more: false, err: '' };
@@ -1023,7 +1161,7 @@ function render() {
     if (!ME.paired) return;
     $('sub').textContent = S.connected ? `מעודכן · ${new Date().toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })}` : 'אין חיבור לשרת הבית · מנסה שוב…';
     $('live').classList.toggle('off', !S.connected);
-    ({ home: renderHome, spaces: renderSpaces, media: renderMedia, net: renderNet, log: renderLog, setup: renderSetup, admin: renderAdmin, house: renderHouse, moments: renderMoments, photos: () => {}, auto: () => {} }[tab] || renderHome)();
+    ({ home: renderHome, spaces: renderSpaces, media: renderMedia, net: renderNet, log: renderLog, setup: renderSetup, admin: renderAdmin, house: renderHouse, moments: renderMoments, photos: () => {}, shop: renderShop, auto: () => {} }[tab] || renderHome)();
     renderChrome();
   });
 }
@@ -1199,7 +1337,7 @@ for (const ev of ['pointerdown', 'change', 'input'])
 async function loadMe() {
   try { Object.assign(ME, await (await fetch('/api/me' + q())).json()); } catch { /* offline: keep last */ }
   applyRole();
-  if (ME.paired) { loadSpaces(); loadLabels(); loadToday(); }
+  if (ME.paired) { loadSpaces(); loadLabels(); loadToday(); if (ME.shopping) loadShop(true); }
   editBtn();
 }
 function applyRole() {
@@ -1211,7 +1349,7 @@ function applyRole() {
   if (sb && sb.active) $('shabbar').innerHTML = `${CANDLES}<span>${sb.title === 'שבת' ? 'שבת שלום' : 'חג שמח · ' + esc(sb.title)}${sb.parasha ? ' · פרשת ' + esc(sb.parasha) : ''} · ${sb.locked ? 'השליטה מהאפליקציה סגורה' : 'הבית במצב שבת'} עד <bdi dir="ltr">${new Date(sb.end).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })}</bdi></span>`;
   // the nav rail carries only everyday tabs + the admin gate; the management screens
   // (setup/net/log/auto) live inside the admin console and are reached from it.
-  const hide = { media: !ME.media, admin: !ME.admin };
+  const hide = { media: !ME.media, shop: !ME.shopping, admin: !ME.admin };
   const adminOnly = ADMIN_SUB;
   document.querySelectorAll('#tabs button[data-tab]').forEach(b => { b.hidden = !!hide[b.dataset.tab]; });
   if (hide[tab] || (!ME.admin && adminOnly.includes(tab))) showTab('home');
@@ -1397,6 +1535,7 @@ function renderPerms(p) {
   $('fam-perms').innerHTML = `<h2>ההרשאות של ${esc(p.name)}</h2>
     <div class="meta small" style="margin:0 4px 10px">מתג של חדר פותח את כל מה שבו. לחיצה על שם החדר פותחת פירוט, ושם אפשר להוסיף או להוריד פריט בודד. מה שסגור פשוט לא מופיע אצל ${esc(p.name)}. המפסקים בקיר עובדים תמיד.</div>
     <div class="proom"><div class="prow head"><span><b>מדיה</b><small>טלוויזיות ורסיברים</small></span>${sw(!!p.sections.media, 'data-section="media"')}</div></div>
+    <div class="proom"><div class="prow head"><span><b>קניות</b><small>רשימת קניות משותפת. ילד מוסיף כבקשה, הורה מאשר</small></span>${sw(!!p.sections.shopping, 'data-section="shopping"')}</div></div>
     ${rooms || '<div class="empty">מפת הבית עוד לא נטענה.</div>'}
     ${pushPerms(p)}`;
 }
@@ -1784,7 +1923,7 @@ $('auto').addEventListener('submit', async e => {
 async function start() {
   await loadMe();
   setInterval(loadMe, 60000);      // keeps the Shabbat notice and the person's rights up to date
-  showTab(['home', 'spaces', 'media', 'photos', ...ADMIN_SUB].includes(tab) ? tab : 'home');
+  showTab(['home', 'spaces', 'media', 'photos', 'shop', ...ADMIN_SUB].includes(tab) ? tab : 'home');
   if (ME.paired) connect();
 }
 start();

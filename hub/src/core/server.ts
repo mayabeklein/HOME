@@ -12,6 +12,7 @@ import type { Activity } from './activity.ts';
 import type { Labels } from './labels.ts';
 import type { Photos } from './photos.ts';
 import type { Push } from './push.ts';
+import type { Shopping } from './shopping.ts';
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -37,7 +38,7 @@ function readJson(req: IncomingMessage, max = 4096): Promise<any> {
   });
 }
 
-export function startServer(opts: { host: string; port: number; appDir: string; state: State; db: Db; family: Family; inventory: Inventory; started: number; controlEnabled: boolean; setup?: SetupHandlers; command?: CommandHandler; phone?: (person: string) => { rows: string[]; hub: string }; restart?: () => void; schedules?: () => Schedules; shabbat?: () => Shabbat; today?: (can: (it: { id: string; name: string; kind: string; room: string }) => boolean) => unknown; activity?: Activity; house?: { get: () => unknown; edit: (op: string, b: Record<string, unknown>) => void }; moments?: { get: () => unknown; edit: (op: string, b: Record<string, unknown>) => void }; spaces?: (can: (it: { id: string; name: string; kind: string; room: string }) => boolean) => unknown; labels?: Labels; photos?: Photos; push?: Push; relabel?: (r: { id?: string; what: string }) => void }) {
+export function startServer(opts: { host: string; port: number; appDir: string; state: State; db: Db; family: Family; inventory: Inventory; started: number; controlEnabled: boolean; setup?: SetupHandlers; command?: CommandHandler; phone?: (person: string) => { rows: string[]; hub: string }; restart?: () => void; schedules?: () => Schedules; shabbat?: () => Shabbat; today?: (can: (it: { id: string; name: string; kind: string; room: string }) => boolean) => unknown; activity?: Activity; house?: { get: () => unknown; edit: (op: string, b: Record<string, unknown>) => void }; moments?: { get: () => unknown; edit: (op: string, b: Record<string, unknown>) => void }; spaces?: (can: (it: { id: string; name: string; kind: string; room: string }) => boolean) => unknown; labels?: Labels; photos?: Photos; push?: Push; shopping?: Shopping; relabel?: (r: { id?: string; what: string }) => void }) {
   const { state, db, family, activity } = opts;
   const clients = new Map<ServerResponse, Viewer>();
   // phones of this person with the app open right now (the hub PC's own preview does not count)
@@ -114,13 +115,15 @@ export function startServer(opts: { host: string; port: number; appDir: string; 
         }
         const v = viewer(req, url.searchParams.get('as'));
         if (p === '/api/me') return send(res, 200, v
-          ? { paired: true, lan: !isLoopback(opts.host) && opts.host !== 'localhost', admin: v.admin, local: v.local, person: family.publicPerson(v.person), media: family.section(v.person, v.admin, 'media'), push: family.pushTopics(v.person), told: v.person && !v.admin && activity ? activity.told(v.person) : null, shabbat: opts.shabbat?.().status() ?? null }
+          ? { paired: true, lan: !isLoopback(opts.host) && opts.host !== 'localhost', admin: v.admin, local: v.local, person: family.publicPerson(v.person), media: family.section(v.person, v.admin, 'media'), shopping: family.section(v.person, v.admin, 'shopping'),push: family.pushTopics(v.person), told: v.person && !v.admin && activity ? activity.told(v.person) : null, shabbat: opts.shabbat?.().status() ?? null }
           : { paired: false });
         // Photos: the phone's Shortcut uploads with a personal key (no cookie); the app uses the cookie.
         if (opts.photos && p.startsWith('/api/photos') && await opts.photos.handle(req, res, p, url, v, send, family.people)) return;
         if (!v) return send(res, 401, { ok: false, error: 'המכשיר הזה עוד לא צורף לבית' });
         // Notifications to this person's own phone (turn on / off / test). Who gets which alert is decided in main.ts.
         if (opts.push && await opts.push.handle(req, res, p, v, send, readJson)) return;
+        // Household shopping (list, pantry, prices, orders, receipts). Needs the 'shopping' section; details in shopping.ts.
+        if (opts.shopping && await opts.shopping.handle(req, res, p, v, send, readJson)) return;
 
         if (p === '/api/events') {
           res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
